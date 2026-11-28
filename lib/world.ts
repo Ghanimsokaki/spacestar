@@ -10,6 +10,9 @@ import type { Enemy, EnemyKind, Loadout } from "./types";
 
 export interface WorldState {
   time: number;
+  /** server-sync smoothing (multiplayer: host drives sim time) */
+  timeTarget: number;
+  timeTargetAge: number;
   /** player */
   pPos: THREE.Vector3;
   pVel: THREE.Vector3;
@@ -30,6 +33,8 @@ export interface WorldState {
 
 export const world: WorldState = {
   time: 0,
+  timeTarget: 0,
+  timeTargetAge: -1, // -1 = no server sync yet → free-run until first time msg
   pPos: new THREE.Vector3(0, 12, 340),
   pVel: new THREE.Vector3(),
   pQuat: new THREE.Quaternion(),
@@ -44,7 +49,16 @@ export const world: WorldState = {
   nearestInteract: null,
 };
 
+/**
+ * Shared simulation clock — the single source of truth for orbits/planets.
+ * In multiplayer the host's clock wins (broadcast as `time` messages), so
+ * every pilot sees the same system layout, like a game server tick.
+ */
+export const simTime: { current: number } = { current: 0 };
+
 export function resetWorld(spawn?: THREE.Vector3) {
+  // NOTE: simTime & server-sync fields are intentionally NOT reset here —
+  // respawning must not rewind the orbital clock or break host time sync.
   world.time = 0;
   world.pPos.copy(spawn ?? new THREE.Vector3(0, 12, 340));
   world.pVel.set(0, 0, 0);
@@ -58,6 +72,8 @@ export function resetWorld(spawn?: THREE.Vector3) {
   world.shake = 0;
   world.shieldFlash = 0;
   world.nearestInteract = null;
+  // NOTE: timeTarget/timeTargetAge (server sync) are intentionally untouched
+  // here — respawning must not drop the host clock lock.
 }
 
 // ---------------- Enemies ----------------
@@ -66,11 +82,11 @@ export const enemies: Enemy[] = [];
 export const enemyMeshes: Map<string, THREE.Object3D> = new Map();
 
 const KIND_NAMES: Record<EnemyKind, string[]> = {
-  drone: ["Watcher Drone", "Scout Probe", "Sentry Node"],
-  raider: ["Dust Raider", "Scrap Jackal", "Rust Viper"],
-  interceptor: ["Pulse Interceptor", "Rift Stalker", "Needle"],
-  destroyer: ["Bulwark Destroyer", "Anvil Frigate", "Ironclad"],
-  pirate: ["Corsair Ace", "Void Reaver", "Blacksun"],
+  drone: ["Tactical Probe", "Sensor Drone", "C-sphere Interceptor"],
+  raider: ["Klingon Raider", "Bird-of-Prey", "D7 Battle Cruiser"],
+  interceptor: ["Romulan Warbird", "Valdore Fighter", "T'varo Scout"],
+  destroyer: ["Borg Tactical Cube", "Borg Sphere", "Assimilation Node"],
+  pirate: ["Jem'Hadar Strike", "Hideki Raider", "Maquis Corvette"],
 };
 
 let enemySeq = 1;

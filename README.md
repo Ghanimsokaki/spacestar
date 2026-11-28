@@ -19,7 +19,7 @@ Everything runs client-side, so it deploys to **Vercel as a static site** — ze
 | 🎁 **Chests** | 24 drifting salvage chests (3 per planet) — random parts or credits, luck stat boosts your odds, legendary-only items exist |
 | ⚔️ **Combat** | Enemy AI (drones, raiders, interceptors, pirates, destroyers) with patrol/engage/flee states, orbit-strafing, lead-prediction shooting, shields, respawns, and loot drops. Difficulty scales with distance from the star |
 | 📈 **RPG progression** | XP, levels (+hull/damage per level), credits, 5-rarity loot table, frontier contracts (objectives), kill/chest/claim stats, **localStorage auto-save** |
-| 🌐 **Multiplayer (P2P)** | **PeerJS / WebRTC** — one pilot *hosts* a room with a 5-char code, others join. Shared enemy damage (host-authoritative), synced outpost claims, ship nameplates + hull bars, real-time chat. NAT traversal via public STUN |
+| 🌐 **Servers (P2P)** | **PeerJS / WebRTC** — one pilot *creates a server* with a 5-char code, others join. Host-authoritative sim clock (time sync), shared enemy damage, ping/RTT display, server-closed detection, synced outpost claims, ship nameplates + hull bars, real-time chat. NAT traversal via public STUN |
 | 🎮 **Flight feel** | Pointer-lock mouse steering, throttle/strafe/roll, **boost with FOV kick**, chase camera with shake, soft planet collisions, shield regen, arcade respawn at your base |
 
 ## 🎮 Controls
@@ -70,7 +70,7 @@ not a server), the Hobby plan's static/Next.js defaults are plenty.
 ```
         ┌─────────────┐  WebRTC data channel
         │  HOST pilot │◄──────────────┐
-        │ (room code) │               │
+        │ (server code)│              │
         └──────┬──────┘               │
        relay ▲  │ relay ▼             │ state ×12 Hz
         ┌─────┴───┐   ┌───────────────┴┐

@@ -62,6 +62,8 @@ export interface GameState {
   roomCode: string | null;
   peers: { id: string; name: string }[];
   netStatus: string;
+  /** round-trip time to the host/server, ms (0 = unknown/solo) */
+  ping: number;
 
   // --- world state shared in session ---
   outposts: Record<string, OutpostData>;
@@ -93,6 +95,7 @@ export interface GameState {
   setRole: (r: NetRole, code: string | null) => void;
   setPeers: (p: { id: string; name: string }[]) => void;
   setNetStatus: (s: string) => void;
+  setPing: (ms: number) => void;
   setPaused: (b: boolean) => void;
 }
 
@@ -134,6 +137,7 @@ export const useGame = create<GameState>()(
       roomCode: null,
       peers: [],
       netStatus: "",
+      ping: 0,
 
       outposts: {
         out_cinder: { claimedBy: null, claimedByName: null },
@@ -307,6 +311,7 @@ export const useGame = create<GameState>()(
       setRole: (r, code) => set({ role: r, roomCode: code }),
       setPeers: (p) => set({ peers: p }),
       setNetStatus: (s) => set({ netStatus: s }),
+      setPing: (ms) => set({ ping: ms }),
       setPaused: (b) => set({ paused: b }),
     }),
     {

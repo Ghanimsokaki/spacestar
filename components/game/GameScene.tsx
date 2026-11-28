@@ -13,7 +13,7 @@ import { Ship } from "./Ship";
 
 import { PLANETS, makeStarfield } from "../../lib/planets";
 import { useGame } from "../../lib/store";
-import { world, enemies, makeEnemy, spawnProjectile, projectiles, peers, pushFloatText, floatTexts, resetWorld, clearEnemies, resetProjectiles, clearPeers, type PeerShip } from "../../lib/world";
+import { world, simTime, enemies, makeEnemy, spawnProjectile, projectiles, peers, pushFloatText, floatTexts, resetWorld, clearEnemies, resetProjectiles, clearPeers, type PeerShip } from "../../lib/world";
 import { planetPositionAt, outpostPositionAt, PLANET_BY_ID } from "../../lib/orbit";
 import { getPart } from "../../lib/stats";
 import { PARTS_BY_ID, sellPrice } from "../../lib/parts";
@@ -84,7 +84,9 @@ function GameLogic({
       if (!locked) return;
       const sens = 0.0021;
       world.yaw -= e.movementX * sens;
-      world.pitch -= e.movementY * sens;
+      // pitch sign: movementY is negative when moving UP → pitch must DECREASE
+      // so the nose rises (Euler X: negative pitch lifts a +Z-forward ship).
+      world.pitch += e.movementY * sens;
       world.pitch = Math.max(-1.35, Math.min(1.35, world.pitch));
     };
     const onLock = () => {
@@ -126,7 +128,19 @@ function GameLogic({
     const dt = Math.min(rawDt, 0.05);
     const s = store();
     if (!s.running || s.panel === "pause") return;
-    timeRef.current += dt;
+    // ---- simulation clock ----
+    // host/solo: free-run. client: converge on host's broadcast time so the
+    // whole room shares one authoritative world (server-style tick).
+    if (net.connectedCount > 0 && !net.isHost && world.timeTargetAge >= 0) {
+      world.timeTargetAge += dt;
+      const target = world.timeTarget + world.timeTargetAge;
+      const err = target - timeRef.current;
+      // big gap (fresh join) → snap; small drift → smooth pull
+      if (err > 25 || err < -25) timeRef.current = target;
+      else timeRef.current += dt + err * Math.min(1, dt * 3.5);
+    } else {
+      timeRef.current += dt;
+    }
     const T = timeRef.current;
     world.time = T;
 
@@ -241,11 +255,18 @@ function GameLogic({
       const wep = PARTS_BY_ID[wepId];
       const color = wep?.mesh?.color ?? "#57ffb0";
       const muzzleCount = wepId === "wep_cannon" || wepId === "wep_scatter" ? 2 : 1;
+      const hs = (PARTS_BY_ID[s.loadout.hull]?.mesh?.scale ?? [1.6, 0.55, 3.4]) as [
+        number,
+        number,
+        number,
+      ];
+      const muzzleZ = hs[2] * 0.55 + 2.2; // just ahead of the saucer rim
+      const muzzleX = hs[0] * 0.55;
       for (let m = 0; m < muzzleCount; m++) {
         const side = muzzleCount === 2 ? (m === 0 ? 1 : -1) : 0;
         tmp.copy(world.pPos)
-          .addScaledVector(fwd, 4.2)
-          .addScaledVector(right, side * 1.6)
+          .addScaledVector(fwd, muzzleZ)
+          .addScaledVector(right, side * muzzleX)
           .addScaledVector(up, 0.15);
         const spread = wepId === "wep_scatter" ? 0.13 : wepId === "wep_cannon" ? 0.035 : 0.014;
         tmp2
@@ -981,6 +1002,7 @@ function PlayerShipView() {
         hullFrac={hull / Math.max(1, stats.maxHull)}
         boost={world.pBoost > 0.02 && thrust > 0 ? 1 : 0}
         color="#4de3ff"
+        isLocal
       />
       {/* engine trail */}
       <group ref={(g) => { if (g) g.position.copy(world.pPos); }}></group>
@@ -990,17 +1012,29 @@ function PlayerShipView() {
 
 function Trail() {
   const meshRef = useRef<THREE.Mesh>(null);
+  const hullId = useGame((s) => s.loadout.hull);
   // apex must point backward (-Z in ship frame) so the cone streams behind
   const geo = useMemo(() => {
-    const g = new THREE.ConeGeometry(1.4, 7, 10, 1, true);
+    const g = new THREE.ConeGeometry(1.1, 6, 10, 1, true);
     g.rotateX(-Math.PI / 2); // +Y apex → -Z
     return g;
   }, []);
+  // trail origin = just behind the nacelle rears of the current hull
+  const backDist = useMemo(() => {
+    const hs = (PARTS_BY_ID[hullId]?.mesh?.scale ?? [1.6, 0.55, 3.4]) as [
+      number,
+      number,
+      number,
+    ];
+    // cone is 6 long with apex −Z → base sits at backDist−3; place it flush
+    // with the nacelle rears (≈ hs[2]*0.63 behind centre)
+    return hs[2] * 0.63 + 3.0;
+  }, [hullId]);
   useFrame(() => {
     const m = meshRef.current;
     if (!m) return;
     const back = _tmpV.set(0, 0, -1).applyQuaternion(world.pQuat);
-    m.position.copy(world.pPos).addScaledVector(back, 9);
+    m.position.copy(world.pPos).addScaledVector(back, backDist);
     m.quaternion.copy(world.pQuat);
     const mat = m.material as THREE.MeshBasicMaterial;
     mat.opacity = (0.25 + Math.abs(world.pThrottle) * 0.5) * (0.8 + Math.random() * 0.2);
@@ -1095,7 +1129,8 @@ export default function GameScene({
   promptSetter: (p: string | null) => void;
   interactionHandler: React.MutableRefObject<(() => void) | null>;
 }) {
-  const timeRef = useRef(0);
+  // shared simulation clock (host-synced in multiplayer — server style)
+  const timeRef = simTime;
   const keys = useRef<Keys>({});
   const mouseDown = useRef(false);
   const chestList = useRef<ChestInstance[]>([]);

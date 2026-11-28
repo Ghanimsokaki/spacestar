@@ -32,6 +32,8 @@ export type NetMessage =
         string,
         { claimedBy: string | null; claimedByName: string | null }
       >;
+      /** host's current sim time — new clients start in sync with the server */
+      time?: number;
     }
   | {
       t: "join";
@@ -71,7 +73,14 @@ export type NetMessage =
   | { t: "claim"; outpost: string; by: string; byName: string }
   | { t: "chest"; by: string }
   | { t: "chat"; name: string; text: string }
-  | { t: "loot"; partId: string; by: string };
+  | { t: "loot"; partId: string; by: string }
+  /** host → clients: authoritative sim clock (~1 Hz) so every pilot shares one world time */
+  | { t: "timeSync"; now: number }
+  /** RTT probe: client → host, host echoes back */
+  | { t: "ping"; n: number }
+  | { t: "pong"; n: number }
+  /** host is shutting the room down */
+  | { t: "serverClosed" };
 
 type Handler = (msg: NetMessage, fromId?: string) => void;
 
@@ -100,6 +109,10 @@ export class Net {
   handlers: Set<Handler> = new Set();
   onStatus: (s: string) => void = () => {};
   onPeers: (p: { id: string; name: string }[]) => void = () => {};
+  /** true while this side is tearing down on purpose (don't self-report serverClosed) */
+  private quiet = false;
+  /** messages that arrived before any handler subscribed (welcome race) */
+  private pending: { m: NetMessage; f?: string }[] = [];
 
   get connectedCount() {
     let n = 0;
@@ -109,10 +122,21 @@ export class Net {
 
   on(handler: Handler) {
     this.handlers.add(handler);
+    // flush anything that arrived before the UI mounted
+    if (this.pending.length) {
+      const batch = this.pending;
+      this.pending = [];
+      batch.forEach((p) => this.handlers.forEach((h) => h(p.m, p.f)));
+    }
     return () => this.handlers.delete(handler);
   }
 
   private emit(msg: NetMessage, from?: string) {
+    if (this.handlers.size === 0) {
+      this.pending.push({ m: msg, f: from });
+      if (this.pending.length > 50) this.pending.shift();
+      return;
+    }
     this.handlers.forEach((h) => h(msg, from));
   }
 
@@ -149,12 +173,17 @@ export class Net {
       }
     });
     const drop = () => {
+      // ignore stale close events from a connection we already replaced/cleared
+      if (this.conns.get(remoteId) !== conn) return;
       this.conns.delete(remoteId);
       this.registry.delete(remoteId);
       if (this.isHost) {
         this.fanout({ r: this.id, m: { t: "leave", id: remoteId } });
         // also emit locally so host UI updates
         this.emit({ t: "leave", id: remoteId }, remoteId);
+      } else if (this.code && !this.quiet) {
+        // client lost its only link to the host → the server is gone
+        this.emit({ t: "serverClosed" });
       }
       this.reportPeers();
     };
@@ -200,6 +229,7 @@ export class Net {
   /** Host a room; returns the join code. */
   async host(name: string): Promise<string> {
     this.dispose();
+    this.quiet = false;
     this.isHost = true;
     const code = Math.random().toString(36).slice(2, 7).toUpperCase();
     this.code = code;
@@ -251,9 +281,10 @@ export class Net {
     loadout?: unknown
   ): Promise<boolean> {
     this.dispose();
+    this.quiet = false;
     this.isHost = false;
     this.code = code.toUpperCase();
-    this.onStatus(`Joining room ${this.code}…`);
+    this.onStatus(`Joining server ${this.code}…`);
     const peer = new Peer({
       debug: 1,
       config: {
@@ -288,7 +319,7 @@ export class Net {
       conn.on("open", () => {
         clearTimeout(to);
         this.wire(conn, conn.peer);
-        this.onStatus("Connected");
+        this.onStatus("Connected to server");
         // introduce ourselves
         const hello: NetMessage = {
           t: "hello",
@@ -326,6 +357,12 @@ export class Net {
   }
 
   dispose() {
+    // closing our own connections must not be read as "server closed"
+    this.quiet = true;
+    // tell everyone the room is going away (host only)
+    if (this.isHost && this.code && this.conns.size > 0) {
+      this.fanout({ m: { t: "serverClosed" } });
+    }
     this.conns.forEach((c) => {
       try {
         c.close();
@@ -333,6 +370,7 @@ export class Net {
     });
     this.conns.clear();
     this.registry.clear();
+    this.pending = [];
     if (this.peer) {
       try {
         this.peer.destroy();

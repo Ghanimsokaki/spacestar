@@ -47,7 +47,7 @@ export default function Chat({ onSend }: { onSend: (text: string) => void }) {
         {chat.length === 0 && (
           <div className="py-3 text-center text-[11px] text-white/35">
             {role === "solo"
-              ? "You're flying solo — host or join a room for multiplayer chat."
+              ? "You're flying solo — create or join a server for multiplayer chat."
               : "Say hi to your wingmates 👋"}
           </div>
         )}

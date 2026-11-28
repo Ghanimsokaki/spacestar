@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "SpaceStar: Frontier — Space RPG",
   description:
-    "A realistic space RPG: build your ship from parts, claim outposts on procedurally-shaded planets, loot chests, fight raiders — solo or peer-to-peer co-op. Built with Three.js, deploys on Vercel.",
+    "A realistic space RPG: build your ship from parts, claim outposts on procedurally-shaded planets, loot chests, fight raiders — solo or on player-hosted servers. Built with Three.js, deploys on Vercel.",
   keywords: [
     "space game",
     "RPG",

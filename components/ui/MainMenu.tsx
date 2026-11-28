@@ -101,7 +101,7 @@ export default function MainMenu({
 
   async function joinAndPlay() {
     if (joinCode.trim().length < 4) {
-      useGame.getState().toast("Enter the host's room code", "bad");
+      useGame.getState().toast("Enter the server code", "bad");
       return;
     }
     setBusy(true);
@@ -204,7 +204,7 @@ export default function MainMenu({
                   disabled={busy}
                   className="rounded-lg border border-ok/60 bg-ok/10 py-3.5 text-sm font-bold tracking-widest text-ok transition hover:bg-ok/20 disabled:opacity-40"
                 >
-                  {busy ? "OPENING…" : "🌐 HOST CO-OP ROOM"}
+                  {busy ? "OPENING…" : "🌐 CREATE SERVER"}
                 </button>
                 <button
                   onClick={() => setMode("join")}
@@ -231,7 +231,7 @@ export default function MainMenu({
           ) : (
             <div className="mt-9 w-full max-w-md space-y-3 rounded-lg border border-edge bg-panel/80 p-4 backdrop-blur">
               <div className="text-[11px] tracking-widest text-amber">
-                ENTER HOST'S ROOM CODE
+                ENTER SERVER CODE
               </div>
               <input
                 autoFocus
@@ -246,7 +246,7 @@ export default function MainMenu({
                   disabled={busy}
                   className="rounded border border-amber/60 bg-amber/15 py-3 text-sm font-bold text-amber transition hover:bg-amber/25 disabled:opacity-40"
                 >
-                  {busy ? "CONNECTING…" : "JOIN & FLY"}
+                  {busy ? "CONNECTING…" : "JOIN SERVER"}
                 </button>
                 <button
                   onClick={() => setMode("root")}

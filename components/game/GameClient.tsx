@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { Vector3, Quaternion } from "three";
 import { useGame } from "../../lib/store";
 import { net, type NetMessage } from "../../lib/net";
-import { world, peers, enemies, clearPeers, resetProjectiles, pushFloatText, spawnProjectile } from "../../lib/world";
+import { world, simTime, peers, enemies, clearPeers, resetProjectiles, pushFloatText, spawnProjectile } from "../../lib/world";
 import HUD from "../ui/HUD";
 import Hangar from "../ui/Hangar";
 import Shop from "../ui/Shop";
@@ -72,6 +72,7 @@ export default function GameClient() {
               youId: from,
               peers: roster,
               outposts: claims,
+              time: simTime.current,
             });
             // tell everyone else about the newcomer
             net.send({ t: "join", ...info });
@@ -86,7 +87,12 @@ export default function GameClient() {
           break;
         }
         case "welcome": {
-          s.setNetStatus(`Connected · room ${net.code}`);
+          s.setNetStatus(`Connected · server ${net.code}`);
+          // adopt the host's authoritative clock immediately
+          if (typeof msg.time === "number") {
+            world.timeTarget = msg.time;
+            world.timeTargetAge = 0;
+          }
           const rosterUI: { id: string; name: string }[] = [];
           msg.peers.forEach((p) => {
             if (p.id === net.id) return;
@@ -253,6 +259,37 @@ export default function GameClient() {
           }
           break;
         }
+        case "timeSync": {
+          // host broadcasts its sim clock ~1 Hz; clients lock onto it and
+          // extrapolate with their own dt between broadcasts
+          if (net.isHost) break;
+          world.timeTarget = msg.now;
+          world.timeTargetAge = 0;
+          break;
+        }
+        case "ping": {
+          if (net.isHost && from) net.sendTo(from, { t: "pong", n: msg.n });
+          break;
+        }
+        case "pong": {
+          const rtt = Math.max(0, Date.now() - msg.n);
+          useGame.getState().setPing(rtt);
+          break;
+        }
+        case "serverClosed": {
+          if (net.isHost) break;
+          const st = useGame.getState();
+          if (st.role === "solo") break;
+          net.dispose();
+          clearPeers();
+          resetProjectiles();
+          st.pushChat("SYSTEM", "Server closed by host");
+          st.toast("Server closed — the host ended the session", "bad");
+          st.stopGame();
+          st.setRole("solo", null);
+          st.setPanel("none");
+          break;
+        }
       }
     });
     net.onPeers = (list) => {
@@ -262,6 +299,24 @@ export default function GameClient() {
     net.onStatus = (st) => useGame.getState().setNetStatus(st);
     return () => {
       off();
+    };
+  }, []);
+
+  // ---------------- server tick: clock broadcast + RTT probe ----------------
+  useEffect(() => {
+    const timeIv = setInterval(() => {
+      if (net.isHost && net.connectedCount > 0) {
+        net.send({ t: "timeSync", now: simTime.current });
+      }
+    }, 1000);
+    const pingIv = setInterval(() => {
+      if (!net.isHost && net.connectedCount > 0) {
+        net.send({ t: "ping", n: Date.now() });
+      }
+    }, 2500);
+    return () => {
+      clearInterval(timeIv);
+      clearInterval(pingIv);
     };
   }, []);
 
@@ -465,10 +520,16 @@ function NetRibbon() {
   const roomCode = useGame((s) => s.roomCode);
   const peersList = useGame((s) => s.peers);
   const status = useGame((s) => s.netStatus);
+  const ping = useGame((s) => s.ping);
   return (
     <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 rounded-full border border-ok/40 bg-black/70 px-4 py-1 text-[10px] tracking-widest text-ok backdrop-blur">
-      {role === "host" ? `HOSTING ROOM ${roomCode}` : `ROOM ${roomCode}`} ·{" "}
+      {role === "host" ? `SERVER ${roomCode} · HOST` : `SERVER ${roomCode}`} ·{" "}
       {peersList.length + 1} PILOTS
+      {ping > 0 && (
+        <span className={ping < 80 ? "ml-2 text-ok/80" : ping < 200 ? "ml-2 text-amber" : "ml-2 text-danger"}>
+          {ping}ms
+        </span>
+      )}
       {status && <span className="ml-2 text-white/40">{status}</span>}
     </div>
   );

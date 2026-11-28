@@ -7,7 +7,7 @@ import { clearPeers } from "../../lib/world";
 import { formatCredits } from "../../lib/stats";
 
 /**
- * ESC pause menu + multiplayer lobby (host/join rooms) + settings.
+ * ESC pause menu + server browser (create/join) + settings.
  */
 export default function PauseMenu({
   onResume,
@@ -44,7 +44,7 @@ export default function PauseMenu({
     try {
       const code = await net.host(playerName);
       useGame.getState().setRole("host", code);
-      useGame.getState().toast(`Room ${code} open — share this code`, "good");
+      useGame.getState().toast(`Server ${code} is live — share the code`, "good");
     } finally {
       setBusy(false);
     }
@@ -52,7 +52,7 @@ export default function PauseMenu({
 
   async function doJoin() {
     if (joinCode.trim().length < 4) {
-      useGame.getState().toast("Enter a 5-char room code", "bad");
+      useGame.getState().toast("Enter a 5-char server code", "bad");
       return;
     }
     setBusy(true);
@@ -66,9 +66,9 @@ export default function PauseMenu({
       );
       if (ok) {
         useGame.getState().setRole("client", joinCode.trim().toUpperCase());
-        useGame.getState().toast(`Joined room ${joinCode.toUpperCase()}`, "good");
+        useGame.getState().toast(`Joined server ${joinCode.toUpperCase()}`, "good");
       } else {
-        useGame.getState().toast("Could not find that room", "bad");
+        useGame.getState().toast("Could not find that server", "bad");
       }
     } finally {
       setBusy(false);
@@ -80,7 +80,7 @@ export default function PauseMenu({
     clearPeers();
     useGame.getState().setRole("solo", null);
     useGame.getState().setPeers([]);
-    useGame.getState().toast("Left the room — flying solo", "info");
+    useGame.getState().toast("Left the server — flying solo", "info");
   }
 
   return (
@@ -133,7 +133,7 @@ export default function PauseMenu({
                   ▶ RESUME FLIGHT
                 </MenuBtn>
                 <MenuBtn onClick={onHangar}>🛠 OPEN HANGAR [TAB]</MenuBtn>
-                <MenuBtn onClick={() => setTab("multiplayer")}>🌐 MULTIPLAYER / ROOMS</MenuBtn>
+                <MenuBtn onClick={() => setTab("multiplayer")}>🌐 SERVER / MULTIPLAYER</MenuBtn>
                 <MenuBtn onClick={onQuit}>⏏ SAVE & EXIT TO MENU</MenuBtn>
               </div>
               <p className="mt-4 text-center text-[10px] text-white/30">
@@ -147,16 +147,19 @@ export default function PauseMenu({
               <div className="rounded border border-cyan/40 bg-cyan/5 p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] tracking-widest text-cyan">
-                    {role === "solo" ? "NO ROOM" : role === "host" ? "HOSTING" : "CONNECTED"}
+                    {role === "solo" ? "NO SERVER" : role === "host" ? "HOSTING SERVER" : "CONNECTED"}
                   </span>
                   {role !== "solo" && (
                     <span className="rounded bg-amber/15 px-2 py-0.5 text-[11px] font-bold text-amber">
-                      CODE: {roomCode}
+                      SERVER CODE: {roomCode}
                     </span>
                   )}
                 </div>
                 <div className="mt-1.5 text-[11px] text-white/55">
-                  {netStatus || (role === "solo" ? "Peer-to-peer via WebRTC — no server needed" : "")}
+                  {netStatus ||
+                    (role === "solo"
+                      ? "Solo flight — press CREATE SERVER to host a session"
+                      : "")}
                 </div>
                 {peersList.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -175,7 +178,7 @@ export default function PauseMenu({
                   disabled={busy || role !== "solo"}
                   className="rounded border border-cyan/60 bg-cyan/10 py-3 text-sm font-bold tracking-wider text-cyan transition hover:bg-cyan/20 disabled:opacity-40"
                 >
-                  {busy ? "WORKING…" : "⚡ HOST ROOM"}
+                  {busy ? "WORKING…" : "⚡ CREATE SERVER"}
                 </button>
                 <div className="flex gap-2">
                   <input
@@ -199,15 +202,16 @@ export default function PauseMenu({
                   onClick={leaveRoom}
                   className="w-full rounded border border-danger/50 py-2 text-xs text-danger transition hover:bg-danger/10"
                 >
-                  LEAVE ROOM
+                  DISCONNECT
                 </button>
               )}
 
               <div className="rounded border border-edge/60 bg-black/30 p-3 text-[11px] leading-relaxed text-white/45">
-                <b className="text-white/70">How co-op works:</b> one pilot <i>hosts</i>, others join with
-                the code. You'll see each other fly, share damage on enemies, claim outposts together and
-                chat. Pure peer-to-peer (PeerJS/WebRTC) — matches run with zero game servers, which is
-                why this deploys as static files on Vercel.
+                <b className="text-white/70">How servers work:</b> one pilot <i>creates a server</i>,
+                others join with the code. The host is authoritative — it ticks the shared world clock,
+                simulates enemies and relays every shot — while pilots connect peer-to-peer (WebRTC).
+                Latency is shown live in the top bar. No dedicated hardware, so the whole game deploys
+                as static files on Vercel.
               </div>
             </div>
           )}
