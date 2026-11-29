@@ -2,21 +2,23 @@
   "name": "spacestar-frontier",
   "version": "1.0.0",
   "private": true,
-  "description": "SpaceStar: Frontier — a realistic space RPG with ship building, claimable outposts, loot chests, enemy combat and peer-to-peer multiplayer.",
+  "description": "SpaceStar: Frontier — a realistic space RPG with ship building, claimable outposts, loot chests, enemy combat and a shared live multiplayer server.",
   "scripts": {
-    "dev": "next dev",
+    "dev": "tsx server/index.ts",
     "build": "next build",
-    "start": "next start"
+    "start": "tsx server/index.ts"
   },
   "dependencies": {
     "@react-three/fiber": "8.17.10",
     "@react-three/postprocessing": "^2.19.1",
+    "@types/ws": "^8.18.2",
     "next": "14.2.18",
-    "peerjs": "1.5.4",
     "postprocessing": "^6.39.6",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "three": "0.169.0",
+    "tsx": "^4.23.15",
+    "ws": "^8.23.1",
     "zustand": "4.5.5"
   },
   "devDependencies": {

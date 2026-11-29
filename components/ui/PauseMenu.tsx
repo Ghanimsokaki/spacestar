@@ -7,7 +7,7 @@ import { clearPeers } from "../../lib/world";
 import { formatCredits } from "../../lib/stats";
 
 /**
- * ESC pause menu + server browser (create/join) + settings.
+ * ESC pause menu + shared-server status + settings.
  */
 export default function PauseMenu({
   onResume,
@@ -30,7 +30,6 @@ export default function PauseMenu({
   const playerName = useGame((s) => s.playerName);
   const setPlayerName = useGame((s) => s.setPlayerName);
 
-  const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [sens, setSens] = useState(() => Number(localStorage.getItem("ss_sens") ?? "1"));
   const [showStars, setShowStars] = useState(true);
@@ -39,36 +38,16 @@ export default function PauseMenu({
     localStorage.setItem("ss_sens", String(sens));
   }, [sens]);
 
-  async function doHost() {
-    setBusy(true);
-    try {
-      const code = await net.host(playerName);
-      useGame.getState().setRole("host", code);
-      useGame.getState().toast(`Server ${code} is live — share the code`, "good");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function doJoin() {
-    if (joinCode.trim().length < 4) {
-      useGame.getState().toast("Enter a 5-char server code", "bad");
-      return;
-    }
+  async function connectToServer() {
     setBusy(true);
     try {
       const st = useGame.getState();
-      const ok = await net.join(
-        joinCode.trim().toUpperCase(),
-        playerName,
-        st.level,
-        st.loadout
-      );
+      const ok = await net.connect(playerName, st.level, st.loadout);
       if (ok) {
-        useGame.getState().setRole("client", joinCode.trim().toUpperCase());
-        useGame.getState().toast(`Joined server ${joinCode.toUpperCase()}`, "good");
+        useGame.getState().setRole("client", net.code);
+        useGame.getState().toast(`On the shared server ${net.code}`, "good");
       } else {
-        useGame.getState().toast("Could not find that server", "bad");
+        useGame.getState().toast("Server unreachable — try again", "bad");
       }
     } finally {
       setBusy(false);
@@ -143,75 +122,40 @@ export default function PauseMenu({
           )}
 
           {tab === "multiplayer" && (
-            <div className="space-y-4">
-              <div className="rounded border border-cyan/40 bg-cyan/5 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] tracking-widest text-cyan">
-                    {role === "solo" ? "NO SERVER" : role === "host" ? "HOSTING SERVER" : "CONNECTED"}
-                  </span>
-                  {role !== "solo" && (
-                    <span className="rounded bg-amber/15 px-2 py-0.5 text-[11px] font-bold text-amber">
-                      SERVER CODE: {roomCode}
-                    </span>
-                  )}
-                </div>
-                <div className="mt-1.5 text-[11px] text-white/55">
-                  {netStatus ||
-                    (role === "solo"
-                      ? "Solo flight — press CREATE SERVER to host a session"
-                      : "")}
-                </div>
-                {peersList.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {peersList.map((p) => (
-                      <span key={p.id} className="rounded border border-ok/50 bg-ok/10 px-2 py-0.5 text-[10px] text-ok">
-                        ● {p.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
+            <div>
+              <div className="mb-3 rounded border border-edge/60 bg-black/30 p-3 text-[11px] leading-relaxed text-white/45">
+                <b className="text-white/70">Shared server</b> — every pilot flies on one
+                always-on server. Jump in from the main menu's
+                <b className="text-cyan"> PLAY ONLINE</b>; your credits, parts and claimed
+                bases are carried over. <b className="text-white/70">Server</b>{" "}
+                <span className="font-mono text-amber">{roomCode || "—"}</span> ·{" "}
+                <span className="text-cyan">{peersList.length + (role === "client" ? 1 : 0)} pilots</span>
+                {netStatus ? ` · ${netStatus}` : ""}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <button
-                  onClick={doHost}
-                  disabled={busy || role !== "solo"}
+                  onClick={connectToServer}
+                  disabled={busy || role === "client"}
                   className="rounded border border-cyan/60 bg-cyan/10 py-3 text-sm font-bold tracking-wider text-cyan transition hover:bg-cyan/20 disabled:opacity-40"
                 >
-                  {busy ? "WORKING…" : "⚡ CREATE SERVER"}
+                  {busy ? "CONNECTING…" : role === "client" ? "✓ ON SERVER" : "🌐 CONNECT"}
                 </button>
-                <div className="flex gap-2">
-                  <input
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 5))}
-                    placeholder="CODE"
-                    className="w-full rounded border border-edge bg-black/50 px-3 py-3 text-center font-mono text-sm tracking-[0.3em] text-amber outline-none focus:border-amber"
-                  />
-                  <button
-                    onClick={doJoin}
-                    disabled={busy}
-                    className="rounded border border-amber/60 bg-amber/10 px-4 text-sm font-bold text-amber transition hover:bg-amber/20 disabled:opacity-40"
-                  >
-                    JOIN
-                  </button>
-                </div>
-              </div>
-
-              {role !== "solo" && (
                 <button
                   onClick={leaveRoom}
-                  className="w-full rounded border border-danger/50 py-2 text-xs text-danger transition hover:bg-danger/10"
+                  disabled={role !== "client"}
+                  className="rounded border border-danger/50 bg-danger/10 py-3 text-sm font-bold tracking-wider text-danger transition hover:bg-danger/20 disabled:opacity-40"
                 >
                   DISCONNECT
                 </button>
-              )}
+              </div>
 
-              <div className="rounded border border-edge/60 bg-black/30 p-3 text-[11px] leading-relaxed text-white/45">
-                <b className="text-white/70">How servers work:</b> one pilot <i>creates a server</i>,
-                others join with the code. The host is authoritative — it ticks the shared world clock,
-                simulates enemies and relays every shot — while pilots connect peer-to-peer (WebRTC).
-                Latency is shown live in the top bar. No dedicated hardware, so the whole game deploys
-                as static files on Vercel.
+              <div className="mt-3 rounded border border-edge/60 bg-black/30 p-3 text-[11px] leading-relaxed text-white/45">
+                <b className="text-white/70">How servers work:</b> one dedicated game server
+                runs the shared world — it ticks the clock, simulates enemies, resolves combat
+                and relays every shot to all pilots over WebSocket (HTTP long-poll fallback).
+                Everyone on the server sees the same planets, enemies and salvage. The web app
+                itself stays fully static and deploys on Vercel.
               </div>
             </div>
           )}

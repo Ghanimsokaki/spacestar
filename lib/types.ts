@@ -216,7 +216,7 @@ export interface Toast {
   kind: "info" | "good" | "bad" | "loot";
 }
 
-export type NetRole = "solo" | "host" | "client";
+export type NetRole = "solo" | "client";
 
 export interface MissionDef {
   id: string;

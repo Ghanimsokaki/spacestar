@@ -5,7 +5,9 @@ import dynamic from "next/dynamic";
 import { Vector3, Quaternion } from "three";
 import { useGame } from "../../lib/store";
 import { net, type NetMessage } from "../../lib/net";
-import { world, simTime, peers, enemies, clearPeers, resetProjectiles, pushFloatText, spawnProjectile } from "../../lib/world";
+import { world, peers, enemies, clearPeers, resetProjectiles, pushFloatText, spawnProjectile } from "../../lib/world";
+import { randomPartDrop } from "../../lib/stats";
+import { PARTS_BY_ID } from "../../lib/parts";
 import HUD from "../ui/HUD";
 import Hangar from "../ui/Hangar";
 import Shop from "../ui/Shop";
@@ -13,8 +15,6 @@ import Chat from "../ui/Chat";
 import PauseMenu from "../ui/PauseMenu";
 
 const GameScene = dynamic(() => import("./GameScene"), { ssr: false });
-
-const PLAYER_COLOR = "#4de3ff";
 
 export default function GameClient() {
   const panel = useGame((s) => s.panel);
@@ -34,58 +34,6 @@ export default function GameClient() {
     const off = net.on((msg: NetMessage, from?: string) => {
       const s = useGame.getState();
       switch (msg.t) {
-        case "hello": {
-          // host side: register new pilot, welcome them, announce to others
-          if (net.isHost && from) {
-            const info = {
-              id: from,
-              name: msg.name,
-              level: msg.level || s.level,
-              loadout: (msg.loadout as any)?.hull ? msg.loadout : s.loadout,
-              color: PLAYER_COLOR,
-            };
-            net.remember(from, info);
-            // everyone already in the room (incl. host) for the newcomer
-            const hostInfo = {
-              id: net.id,
-              name: s.playerName,
-              level: s.level,
-              loadout: s.loadout,
-              color: PLAYER_COLOR,
-            };
-            const roster = [
-              hostInfo,
-              ...Array.from(net.registry.values()).filter((p) => p.id !== from),
-            ];
-            // translate local "me" claims into the host's real peer id so
-            // newcomers don't think THEY own the host's bases
-            const claims: typeof s.outposts = {};
-            Object.entries(s.outposts).forEach(([id, o]) => {
-              claims[id] = {
-                claimedBy:
-                  o.claimedBy === "me" ? net.id : o.claimedBy,
-                claimedByName: o.claimedByName,
-              };
-            });
-            net.sendTo(from, {
-              t: "welcome",
-              youId: from,
-              peers: roster,
-              outposts: claims,
-              time: simTime.current,
-            });
-            // tell everyone else about the newcomer
-            net.send({ t: "join", ...info });
-            s.pushChat("SYSTEM", `${msg.name} joined the wing`);
-            s.toast(`${msg.name} joined`, "info");
-            const peersArr = [...s.peers];
-            if (!peersArr.find((p) => p.id === from)) {
-              peersArr.push({ id: from, name: msg.name });
-              s.setPeers(peersArr);
-            }
-          }
-          break;
-        }
         case "welcome": {
           s.setNetStatus(`Connected · server ${net.code}`);
           // adopt the host's authoritative clock immediately
@@ -98,19 +46,26 @@ export default function GameClient() {
             if (p.id === net.id) return;
             ensurePeer(p.id, p.name, p.level, p.loadout as any, p.color);
             rosterUI.push({ id: p.id, name: p.name });
-            if (net.isHost) net.remember(p.id, p as any);
           });
           s.setPeers(rosterUI);
-          // adopt host outposts
+          // adopt server outposts; translate MY claims back to "me" so the
+          // UI shows them as mine (and a rejoin doesn't lock me out)
           Object.entries(msg.outposts).forEach(([id, o]) => {
-            if (o.claimedBy) s.applyClaim(id, o.claimedBy, o.claimedByName ?? "?");
+            if (!o.claimedBy) return;
+            const mine = o.claimedBy === net.id || o.claimedByName === s.playerName;
+            s.applyClaim(id, mine ? "me" : o.claimedBy, o.claimedByName ?? "?");
+          });
+          // re-claim locally-known outposts (solo -> online sync)
+          Object.entries(s.outposts).forEach(([id, o]) => {
+            if (o.claimedBy === "me" && !msg.outposts[id]?.claimedBy) {
+              net.send({ t: "claim", outpost: id, by: "me", byName: s.playerName });
+            }
           });
           break;
         }
         case "join": {
           if (msg.id !== net.id) {
             ensurePeer(msg.id, msg.name, msg.level, msg.loadout as any, msg.color);
-            if (net.isHost) net.remember(msg.id, msg as any);
             const peersArr = [...useGame.getState().peers];
             if (!peersArr.find((p) => p.id === msg.id)) {
               peersArr.push({ id: msg.id, name: msg.name });
@@ -153,48 +108,37 @@ export default function GameClient() {
           );
           break;
         }
-        case "hitEnemy": {
-          // clients request; host applies then relays to everyone (incl. origin via snap)
-          if (!net.isHost) break;
-          const e = enemies.find((x) => x.id === msg.enemyId);
-          if (e && !e.dead) {
-            let dmg = msg.dmg;
-            if (e.shield > 0) {
-              const abs = Math.min(e.shield, dmg);
-              e.shield -= abs;
-              dmg -= abs;
-            }
-            e.hp -= dmg;
-            e.state = "engage";
-            e.stateT = 0;
-            if (e.hp <= 0) {
-              e.dead = true;
-              e.respawnT = 30;
-              pushFloatText(new Vector3(e.pos.x, e.pos.y, e.pos.z), "DESTROYED", "#ff5a6e");
-              // announce to everyone; the killer (by === their id) collects the reward
-              net.send({ t: "enemyDead", enemyId: e.id, by: msg.by });
-            }
-          }
-          break;
-        }
         case "enemyDead": {
           const e = enemies.find((x) => x.id === msg.enemyId);
           if (e) {
             const already = e.dead;
             e.dead = true;
             e.respawnT = 30;
+            if (!already) {
+              pushFloatText(new Vector3(e.pos.x, e.pos.y, e.pos.z), "DESTROYED", "#ff5a6e");
+            }
             if (!already && msg.by === net.id) {
+              // I made the kill: reward mirrors local killEnemy
               s.addCredits(e.credits);
               s.addXp(e.xp);
               s.addKill(e.kind);
-              s.toast(`Destroyed ${e.name} +${e.credits}cr`, "good");
+              s.toast(`Destroyed ${e.name} +${e.credits}cr +${e.xp}xp`, "good");
+              pushFloatText(new Vector3(e.pos.x, e.pos.y, e.pos.z), `+${e.credits}cr`, "#ffd166");
+              if (Math.random() < 0.22) {
+                const loot = randomPartDrop(s.stats.luck);
+                if (loot) {
+                  s.unlockPart(loot);
+                  const name = PARTS_BY_ID[loot]?.name ?? loot;
+                  s.toast(`Salvaged: ${name}!`, "loot");
+                  net.send({ t: "loot", partId: loot, by: "me" });
+                }
+              }
             }
           }
           break;
         }
         case "enemySnap": {
-          if (!net.isHost) {
-            for (const snap of msg.snaps as any[]) {
+          for (const snap of msg.snaps as any[]) {
               const e = enemies.find((x) => x.id === snap.i);
               if (!e) continue;
               e.pos.x += (snap.p[0] - e.pos.x) * 0.35;
@@ -213,7 +157,6 @@ export default function GameClient() {
               }
               e.state = snap.st;
             }
-          }
           break;
         }
         case "damage": {
@@ -262,13 +205,8 @@ export default function GameClient() {
         case "timeSync": {
           // host broadcasts its sim clock ~1 Hz; clients lock onto it and
           // extrapolate with their own dt between broadcasts
-          if (net.isHost) break;
           world.timeTarget = msg.now;
           world.timeTargetAge = 0;
-          break;
-        }
-        case "ping": {
-          if (net.isHost && from) net.sendTo(from, { t: "pong", n: msg.n });
           break;
         }
         case "pong": {
@@ -277,14 +215,13 @@ export default function GameClient() {
           break;
         }
         case "serverClosed": {
-          if (net.isHost) break;
           const st = useGame.getState();
           if (st.role === "solo") break;
           net.dispose();
           clearPeers();
           resetProjectiles();
-          st.pushChat("SYSTEM", "Server closed by host");
-          st.toast("Server closed — the host ended the session", "bad");
+          st.pushChat("SYSTEM", "The shared server went offline");
+          st.toast("Server went offline — reconnect to jump back in", "bad");
           st.stopGame();
           st.setRole("solo", null);
           st.setPanel("none");
@@ -292,10 +229,6 @@ export default function GameClient() {
         }
       }
     });
-    net.onPeers = (list) => {
-      const s = useGame.getState();
-      s.setPeers(list);
-    };
     net.onStatus = (st) => useGame.getState().setNetStatus(st);
     return () => {
       off();
@@ -304,18 +237,12 @@ export default function GameClient() {
 
   // ---------------- server tick: clock broadcast + RTT probe ----------------
   useEffect(() => {
-    const timeIv = setInterval(() => {
-      if (net.isHost && net.connectedCount > 0) {
-        net.send({ t: "timeSync", now: simTime.current });
-      }
-    }, 1000);
     const pingIv = setInterval(() => {
-      if (!net.isHost && net.connectedCount > 0) {
+      if (net.connectedCount > 0) {
         net.send({ t: "ping", n: Date.now() });
       }
     }, 2500);
     return () => {
-      clearInterval(timeIv);
       clearInterval(pingIv);
     };
   }, []);
@@ -523,7 +450,7 @@ function NetRibbon() {
   const ping = useGame((s) => s.ping);
   return (
     <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 rounded-full border border-ok/40 bg-black/70 px-4 py-1 text-[10px] tracking-widest text-ok backdrop-blur">
-      {role === "host" ? `SERVER ${roomCode} · HOST` : `SERVER ${roomCode}`} ·{" "}
+      {`SERVER ${roomCode}`} ·{" "}
       {peersList.length + 1} PILOTS
       {ping > 0 && (
         <span className={ping < 80 ? "ml-2 text-ok/80" : ping < 200 ? "ml-2 text-amber" : "ml-2 text-danger"}>

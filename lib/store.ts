@@ -69,7 +69,7 @@ export interface GameState {
   outposts: Record<string, OutpostData>;
 
   // --- actions ---
-  startGame: (role: NetRole, roomCode?: string) => void;
+  startGame: (role: NetRole, roomCode?: string | null) => void;
   stopGame: () => void;
   setPanel: (p: PanelId) => void;
   setShop: (id: string | null) => void;

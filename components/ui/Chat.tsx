@@ -47,7 +47,7 @@ export default function Chat({ onSend }: { onSend: (text: string) => void }) {
         {chat.length === 0 && (
           <div className="py-3 text-center text-[11px] text-white/35">
             {role === "solo"
-              ? "You're flying solo — create or join a server for multiplayer chat."
+              ? "You're flying solo — hit PLAY ONLINE to join the shared server."
               : "Say hi to your wingmates 👋"}
           </div>
         )}
@@ -85,7 +85,7 @@ export default function Chat({ onSend }: { onSend: (text: string) => void }) {
               setTimeout(() => document.querySelector("canvas")?.requestPointerLock?.(), 30);
             }
           }}
-          placeholder={`message ${role === "solo" ? "(solo)" : "room " + (net.code ?? "")}…`}
+          placeholder={`message ${role === "solo" ? "(solo)" : "server " + (net.code ?? "")}…`}
           className="flex-1 rounded border border-cyan/50 bg-black/80 px-3 py-2 text-sm text-white outline-none focus:border-cyan"
         />
         <button

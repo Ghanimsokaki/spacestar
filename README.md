@@ -2,10 +2,11 @@
 
 A realistic **space RPG** in the spirit of *StarBound Space Pilots* — chart a living star
 system, build your ship part-by-part, claim outposts as your bases, crack salvage chests,
-fight AI raiders, level up… **solo or with friends over pure peer-to-peer multiplayer.**
+fight AI raiders, level up… **solo or together on one shared live server.**
 
-Built with **Next.js · Three.js (React Three Fiber) · WebRTC (PeerJS) · Zustand · Tailwind**.
-Everything runs client-side, so it deploys to **Vercel as a static site** — zero game servers.
+Built with **Next.js · Three.js (React Three Fiber) · WebSocket · Zustand · Tailwind**.
+The web app is fully static and deploys to **Vercel**; a small dedicated game server
+(`server/`, Node + `ws`) hosts the shared world and runs over the same port.
 
 ---
 
@@ -19,7 +20,7 @@ Everything runs client-side, so it deploys to **Vercel as a static site** — ze
 | 🎁 **Chests** | 24 drifting salvage chests (3 per planet) — random parts or credits, luck stat boosts your odds, legendary-only items exist |
 | ⚔️ **Combat** | Enemy AI (drones, raiders, interceptors, pirates, destroyers) with patrol/engage/flee states, orbit-strafing, lead-prediction shooting, shields, respawns, and loot drops. Difficulty scales with distance from the star |
 | 📈 **RPG progression** | XP, levels (+hull/damage per level), credits, 5-rarity loot table, frontier contracts (objectives), kill/chest/claim stats, **localStorage auto-save** |
-| 🌐 **Servers (P2P)** | **PeerJS / WebRTC** — one pilot *creates a server* with a 5-char code, others join. Host-authoritative sim clock (time sync), shared enemy damage, ping/RTT display, server-closed detection, synced outpost claims, ship nameplates + hull bars, real-time chat. NAT traversal via public STUN |
+| 🌐 **Shared server** | **One always-on server for everyone** — hit **PLAY ONLINE** and you're in. The server is authoritative: shared sim clock (time sync), server-run enemy AI with snapshot reconciliation, server-resolved kills + salvage, ping/RTT display, synced outpost claims, ship nameplates + hull bars, real-time chat. WebSocket primary with HTTP long-poll fallback |
 | 🎮 **Flight feel** | Pointer-lock mouse steering, throttle/strafe/roll, **boost with FOV kick**, chase camera with shake, soft planet collisions, shield regen, arcade respawn at your base |
 
 ## 🎮 Controls
@@ -62,30 +63,49 @@ vercel --prod     # promote to production
 2. Import it at [vercel.com/new](https://vercel.com/new) — framework auto-detected as **Next.js**.
 3. Click **Deploy**. No env vars or config needed.
 
-Because the game is 100 % client-side (multiplayer uses public WebRTC/PeerJS signaling,
-not a server), the Hobby plan's static/Next.js defaults are plenty.
+The web app itself is 100 % static — Vercel's Hobby plan defaults are plenty.
+Multiplayer needs the game server (below); run it on any Node host (a small VPS,
+Render, Fly.io, or `npm start` locally).
 
-## 🌐 How P2P multiplayer works
+## 🌐 How the shared server works
 
 ```
-        ┌─────────────┐  WebRTC data channel
-        │  HOST pilot │◄──────────────┐
-        │ (server code)│              │
-        └──────┬──────┘               │
-       relay ▲  │ relay ▼             │ state ×12 Hz
-        ┌─────┴───┐   ┌───────────────┴┐
-        │client A │   │   client B     │
-        └─────────┘   └────────────────┘
+        ┌──────────────────────────────────────────────┐
+        │            GAME SERVER (server/)              │
+        │  WS /ws  +  HTTP /api/net/* long-poll        │
+        │  ── authority: sim clock, enemy AI, kills    │
+        └───────▲───────────────▲──────────────▲───────┘
+       relay  │                │              │
+   ┌───────────┴──┐      ┌──────┴───────┐  ┌──┴───────────┐
+   │  pilot A     │      │   pilot B    │  │  pilot C …   │
+   │ (WebSocket   │      │ (long-poll   │  │              │
+   │  or poll)    │      │  fallback)   │  │              │
+   └──────────────┘      └──────────────┘  └──────────────┘
 ```
 
-- One pilot **hosts** (`spacestar-XXXXX` peer id) — acts as the **authority for enemy
-  HP/aggro**, relays events to everyone else (star topology over PeerJS).
-- Pilots broadcast their own transform/HP snapshots ~12 Hz; receivers interpolate.
-- Claims, chat, loot announcements and PvP hits ride the same channel.
-- Solo play runs the identical simulation with networking short-circuited.
+- **One server, one world.** Every pilot auto-joins the same always-on server — no
+  codes, no room creation. `SERVER_CODE` (default `FRONTIER`) is shown in the HUD.
+- The server relays every message (state ×12 Hz, fire, chat, claims, chests) stamped
+  with the sender id, and is the **authority**: it ticks the shared sim clock (~1 Hz
+  `timeSync`), runs the enemy AI, resolves `hitEnemy` → `enemyDead` (rewards go to the
+  killer's client), answers pings, and broadcasts `enemySnap` reconciliation (~8 Hz).
+- **Transport**: WebSocket on `/ws` is primary; if a proxy blocks the upgrade, clients
+  transparently fall back to HTTP long-poll (`/api/net/open|send|recv|close`).
+- **Persistence**: outpost claims are last-write-wins and saved to `server/state.json`
+  (gitignored), so bases survive restarts.
+- Solo play runs the identical simulation locally with networking short-circuited.
 
-> **Note:** some strict corporate/symmetric NATs may need a TURN relay; the game ships
-> with Google/Twilio STUN which covers the overwhelming majority of home connections.
+### Running the server
+
+```bash
+npm install
+npm run dev        # dev: Next dev + game server on :3000
+npm run build && npm start   # prod: static Next build + game server on :3000
+```
+
+The same process serves the web app and the game transport on **one port**.
+Deploy the web app to Vercel as usual; run the server on any Node host pointing at
+the same build (`npm run build && npm start`).
 
 ## 🗂 Project layout
 
@@ -101,9 +121,13 @@ lib/
   planets.ts          the Sol system definitions + starfield generator
   parts.ts            40+ part catalog with stats & mesh hints
   world.ts            hot-path mutable runtime (player, enemies, projectiles)
-  net.ts              PeerJS wrapper (host/relay/join, envelope protocol)
+  net.ts              client transport (WS + long-poll, envelope protocol)
+  enemysim.ts         shared enemy AI (server authority + solo local sim)
   store.ts            Zustand + persist — RPG save data
   orbit.ts            shared analytic orbit math (render ⇄ gameplay agreement)
+server/
+  index.ts            one-port server: Next handler + WS /ws + /api/net/* poll
+  game.ts             sessions, relay, sim clock, enemy AI, claims persistence
 ```
 
 ## 🧪 Tech notes

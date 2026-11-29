@@ -10,7 +10,7 @@ export default function MainMenu({
   onPlay,
   onHangar,
 }: {
-  onPlay: (role: "solo" | "host" | "client", code?: string) => void;
+  onPlay: (role: "solo" | "client", code?: string | null) => void;
   onHangar: () => void;
 }) {
   const credits = useGame((s) => s.credits);
@@ -22,8 +22,6 @@ export default function MainMenu({
   const netStatus = useGame((s) => s.netStatus);
   const setNetStatus = useGame((s) => s.setNetStatus);
 
-  const [mode, setMode] = useState<"root" | "join">("root");
-  const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [showControls, setShowControls] = useState(false);
   const bgRef = useRef<HTMLCanvasElement>(null);
@@ -88,32 +86,16 @@ export default function MainMenu({
     };
   }, []);
 
-  async function hostAndPlay() {
+  async function connectAndPlay() {
     setBusy(true);
     try {
-      const code = await net.host(playerName);
-      useGame.getState().setRole("host", code);
-      onPlay("host", code);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function joinAndPlay() {
-    if (joinCode.trim().length < 4) {
-      useGame.getState().toast("Enter the server code", "bad");
-      return;
-    }
-    setBusy(true);
-    try {
-      const code = joinCode.trim().toUpperCase();
       const st = useGame.getState();
-      const ok = await net.join(code, playerName, st.level, st.loadout);
+      const ok = await net.connect(playerName, st.level, st.loadout);
       if (ok) {
-        useGame.getState().setRole("client", code);
-        onPlay("client", code);
+        useGame.getState().setRole("client", net.code);
+        onPlay("client", net.code);
       } else {
-        setNetStatus("Room not found — check the code");
+        setNetStatus("Server unreachable — try again or play solo");
       }
     } finally {
       setBusy(false);
@@ -162,8 +144,8 @@ export default function MainMenu({
             Chart a living star system of procedurally-shaded planets and a burning star.
             Build your ship from scavenged <b className="text-cyan">parts</b>, claim{" "}
             <b className="text-ok">outposts</b> as your base, crack <b className="text-amber">salvage chests</b>,
-            and battle raiders in real-time combat — solo or with friends over pure{" "}
-            <b className="text-cyan">peer-to-peer</b> multiplayer.
+            and battle raiders in real-time combat — solo, or jump onto the shared{" "}
+            <b className="text-cyan">live server</b> where everyone flies together.
           </p>
 
           {/* planet strip */}
@@ -190,76 +172,39 @@ export default function MainMenu({
           </div>
 
           {/* CTAs */}
-          {mode === "root" ? (
-            <div className="mt-9 w-full max-w-md space-y-3">
+          <div className="mt-9 w-full max-w-md space-y-3">
+            <button
+              onClick={() => onPlay("solo")}
+              className="w-full rounded-lg border-2 border-cyan/70 bg-cyan/15 py-4 text-base font-black tracking-[0.3em] text-cyan transition hover:bg-cyan/25 hover:shadow-glow"
+            >
+              ▶ LAUNCH — SOLO
+            </button>
+            <button
+              onClick={connectAndPlay}
+              disabled={busy}
+              className="w-full rounded-lg border border-ok/60 bg-ok/10 py-3.5 text-sm font-bold tracking-widest text-ok transition hover:bg-ok/20 disabled:opacity-40"
+            >
+              {busy ? "CONNECTING TO SERVER…" : "🌐 PLAY ONLINE — SHARED SERVER"}
+            </button>
+            <div className="grid grid-cols-2 gap-3">
               <button
-                onClick={() => onPlay("solo")}
-                className="w-full rounded-lg border-2 border-cyan/70 bg-cyan/15 py-4 text-base font-black tracking-[0.3em] text-cyan transition hover:bg-cyan/25 hover:shadow-glow"
+                onClick={onHangar}
+                className="rounded-lg border border-edge bg-black/40 py-3 text-sm tracking-widest text-white/70 transition hover:border-white/40 hover:text-white"
               >
-                ▶ LAUNCH — SOLO
+                🛠 HANGAR
               </button>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  onClick={hostAndPlay}
-                  disabled={busy}
-                  className="rounded-lg border border-ok/60 bg-ok/10 py-3.5 text-sm font-bold tracking-widest text-ok transition hover:bg-ok/20 disabled:opacity-40"
-                >
-                  {busy ? "OPENING…" : "🌐 CREATE SERVER"}
-                </button>
-                <button
-                  onClick={() => setMode("join")}
-                  className="rounded-lg border border-amber/60 bg-amber/10 py-3.5 text-sm font-bold tracking-widest text-amber transition hover:bg-amber/20"
-                >
-                  ⚇ JOIN WITH CODE
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  onClick={onHangar}
-                  className="rounded-lg border border-edge bg-black/40 py-3 text-sm tracking-widest text-white/70 transition hover:border-white/40 hover:text-white"
-                >
-                  🛠 HANGAR
-                </button>
-                <button
-                  onClick={() => setShowControls((v) => !v)}
-                  className="rounded-lg border border-edge bg-black/40 py-3 text-sm tracking-widest text-white/70 transition hover:border-white/40 hover:text-white"
-                >
-                  🎮 CONTROLS
-                </button>
-              </div>
+              <button
+                onClick={() => setShowControls((v) => !v)}
+                className="rounded-lg border border-edge bg-black/40 py-3 text-sm tracking-widest text-white/70 transition hover:border-white/40 hover:text-white"
+              >
+                🎮 CONTROLS
+              </button>
             </div>
-          ) : (
-            <div className="mt-9 w-full max-w-md space-y-3 rounded-lg border border-edge bg-panel/80 p-4 backdrop-blur">
-              <div className="text-[11px] tracking-widest text-amber">
-                ENTER SERVER CODE
-              </div>
-              <input
-                autoFocus
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 5))}
-                placeholder="XXXXX"
-                className="w-full rounded border border-edge bg-black/60 px-4 py-3 text-center font-mono text-2xl tracking-[0.5em] text-amber outline-none focus:border-amber"
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  onClick={joinAndPlay}
-                  disabled={busy}
-                  className="rounded border border-amber/60 bg-amber/15 py-3 text-sm font-bold text-amber transition hover:bg-amber/25 disabled:opacity-40"
-                >
-                  {busy ? "CONNECTING…" : "JOIN SERVER"}
-                </button>
-                <button
-                  onClick={() => setMode("root")}
-                  className="rounded border border-edge py-3 text-sm text-white/60 hover:text-white"
-                >
-                  BACK
-                </button>
-              </div>
-              {netStatus && (
-                <div className="text-center text-[11px] text-danger">{netStatus}</div>
-              )}
+            <div className="text-center text-[11px] text-white/40">
+              One live server for everyone — your progress and bases follow you in.
+              {netStatus && <span className="text-danger"> {netStatus}</span>}
             </div>
-          )}
+          </div>
 
           {showControls && (
             <div className="mt-6 w-full max-w-md rounded-lg border border-edge bg-panel/85 p-4 text-left text-[11.5px] leading-relaxed text-white/65 backdrop-blur">
@@ -290,7 +235,7 @@ export default function MainMenu({
             <span className="text-white/50">auto-saved locally</span>
           </div>
           <div className="flex gap-4">
-            <span>WebGL · Three.js · PeerJS WebRTC</span>
+            <span>WebGL · Three.js · live WebSocket server</span>
             <span className="text-cyan/60">deploys on Vercel</span>
           </div>
         </div>
