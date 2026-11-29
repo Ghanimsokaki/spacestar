@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { EffectComposer, Bloom, ToneMapping, Vignette, SMAA } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 
 import Planet from "./Planet";
 import Star from "./Star";
@@ -260,8 +263,10 @@ function GameLogic({
         number,
         number,
       ];
-      const muzzleZ = hs[2] * 0.55 + 2.2; // just ahead of the saucer rim
-      const muzzleX = hs[0] * 0.55;
+      const wingSpan = PARTS_BY_ID[s.loadout.wing]?.mesh?.scale?.[0] ?? 1.4;
+      // mirror Ship.tsx: saucer rim front + the wing-gun mount line
+      const muzzleZ = hs[2] * 0.55 + hs[0] * 0.92 * 1.15;
+      const muzzleX = (hs[0] * 0.78 + wingSpan * 0.22) * 0.9;
       for (let m = 0; m < muzzleCount; m++) {
         const side = muzzleCount === 2 ? (m === 0 ? 1 : -1) : 0;
         tmp.copy(world.pPos)
@@ -1119,6 +1124,34 @@ function textTexture(text: string, color: string): THREE.Texture {
 }
 
 /* ============================================================
+   Image-based lighting: one PMREM environment so metals reflect
+   ============================================================ */
+function SceneEnvironment() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const envScene = new RoomEnvironment();
+    const rt = pmrem.fromScene(envScene, 0.04);
+    scene.environment = rt.texture;
+    scene.environmentIntensity = 0.55;
+    return () => {
+      scene.environment = null;
+      rt.dispose();
+      pmrem.dispose();
+      envScene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+        else if (mat) mat.dispose();
+      });
+    };
+  }, [gl, scene]);
+  return null;
+}
+
+/* ============================================================
    Main exported scene
    ============================================================ */
 
@@ -1192,8 +1225,8 @@ export default function GameScene({
       gl={{ antialias: true, powerPreference: "high-performance" }}
       dpr={[1, 1.75]}
       onCreated={({ gl }) => {
-        gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1.08;
+        // tone mapping happens in the post chain (after bloom), not here
+        gl.toneMapping = THREE.NoToneMapping;
       }}
       style={{ position: "absolute", inset: 0 }}
     >
@@ -1214,6 +1247,7 @@ export default function GameScene({
         handlerRef={interactionHandler}
       />
 
+      <SceneEnvironment />
       <Starfield />
       <Star timeRef={timeRef} />
       {PLANETS.map((p) => (
@@ -1228,6 +1262,19 @@ export default function GameScene({
       <Trail />
       <FloatTexts />
       {chestVer > -1 && null}
+
+      {/* cinematic post: ACES (moved off the renderer) → bloom → vignette */}
+      <EffectComposer multisampling={4} enableNormalPass={false}>
+        <Bloom
+          mipmapBlur
+          intensity={0.75}
+          luminanceThreshold={0.72}
+          luminanceSmoothing={0.18}
+        />
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <Vignette eskil={false} offset={0.24} darkness={0.62} />
+        <SMAA />
+      </EffectComposer>
     </Canvas>
   );
 }

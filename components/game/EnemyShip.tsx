@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Enemy } from "../../lib/types";
+import { getHullTextures } from "../../lib/hulltex";
 
 /**
  * Star-Trek-flavored enemy ships:
@@ -87,15 +88,22 @@ export default function EnemyShip({
 
   const size =
     enemy.kind === "destroyer" ? 1.15 : enemy.kind === "drone" ? 0.85 : 1;
+  const hullTex = getHullTextures();
 
   const body = (
     <mesh geometry={geo}>
       <meshStandardMaterial
         color={pal.body}
-        metalness={0.85}
-        roughness={0.3}
+        map={hullTex.albedo}
+        roughnessMap={hullTex.rough}
+        bumpMap={hullTex.albedo}
+        bumpScale={0.22}
+        emissiveMap={hullTex.windows}
         emissive={pal.glow}
-        emissiveIntensity={enemy.kind === "destroyer" ? 0.16 : 0.08}
+        emissiveIntensity={enemy.kind === "destroyer" ? 1.4 : 1.1}
+        metalness={0.85}
+        roughness={1}
+        envMapIntensity={1.4}
       />
     </mesh>
   );
