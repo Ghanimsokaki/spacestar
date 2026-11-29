@@ -33,11 +33,13 @@ export default function HUD({
   const [speed, setSpeed] = useState(0);
   const [targetInfo, setTargetInfo] = useState<string | null>(null);
   const [flashOn, setFlashOn] = useState(false);
+  const [freeCam, setFreeCam] = useState(false);
 
   // speed + nearest enemy ticker
   useEffect(() => {
     const iv = setInterval(() => {
       setSpeed(world.pVel.length());
+      setFreeCam(world.freeCam);
       let best: { d: number; label: string } | null = null;
       const p = world.pPos;
       for (const e of enemies) {
@@ -172,6 +174,11 @@ export default function HUD({
             {Math.round(world.pBoost * 100)}%
           </span>
         </div>
+        {freeCam && (
+          <div className="mt-1 text-[10px] font-bold tracking-widest text-amber">
+            ◉ FREE CAM · F TO OFF
+          </div>
+        )}
         {targetInfo && (
           <div className="mt-1.5 text-[11px] text-danger">◎ {targetInfo}</div>
         )}

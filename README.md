@@ -32,7 +32,12 @@ MOUSE ........ steer (click to lock)    B .......... outpost shop
 Q / E ........ roll                    TAB ........ ship hangar
 SPACE / C .... rise / sink             ENTER ...... chat
 SHIFT ........ boost                    ESC ........ menu / pause
+F ............ toggle free-cam (orbit camera around the ship)
 ```
+
+> **Free cam** — press **F** to orbit the camera around your ship with the mouse
+> while still flying with WASD. The HUD shows `◉ FREE CAM` while it's on.
+> You spawn orbiting above the starter planet **Verdan**.
 
 ## 🏃 Run locally
 
@@ -124,6 +129,7 @@ lib/
   net.ts              client transport (WS + long-poll, envelope protocol)
   enemysim.ts         shared enemy AI (server authority + solo local sim)
   store.ts            Zustand + persist — RPG save data
+  idbsave.ts          IndexedDB save storage (localStorage fallback + migration)
   orbit.ts            shared analytic orbit math (render ⇄ gameplay agreement)
 server/
   index.ts            one-port server: Next handler + WS /ws + /api/net/* poll
@@ -137,7 +143,11 @@ server/
 - **Zero-texture planets** — every surface is generated in the fragment shader
   (value-noise fbm ×6 octaves), so the whole game ships as text.
 - **Render budget** — instanced projectile bolts, throttled React updates (HUD 5 Hz,
-  damage numbers 20 Hz), pre-allocated vectors in frame loops.
+  damage numbers 20 Hz), pre-allocated vectors in frame loops, SMAA-only anti-aliasing
+  (multisampling off — 4× MSAA + SMAA together froze the frame loop), DPR capped at 1.5.
+- **Auto-save on IndexedDB** — progress (credits, XP, level, kills, chests, outposts,
+  inventory, loadout) is persisted to IndexedDB via Zustand, with automatic migration
+  of any old localStorage save and a localStorage fallback when IndexedDB is unavailable.
 
 ## License
 

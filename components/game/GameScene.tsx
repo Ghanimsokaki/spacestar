@@ -68,6 +68,13 @@ function GameLogic({
     const onMove = (e: MouseEvent) => {
       if (!locked) return;
       const sens = 0.0021;
+      if (world.freeCam) {
+        // orbit the camera around the ship
+        world.camYaw -= e.movementX * sens;
+        world.camPitch += e.movementY * sens;
+        world.camPitch = Math.max(-1.45, Math.min(1.45, world.camPitch));
+        return;
+      }
       world.yaw -= e.movementX * sens;
       // pitch sign: movementY is negative when moving UP → pitch must DECREASE
       // so the nose rises (Euler X: negative pitch lifts a +Z-forward ship).
@@ -133,8 +140,9 @@ function GameLogic({
     const k = keys.current;
     const panelOpen = s.panel !== "none" || s.chatOpen;
 
-    // orientation from mouse
-    if (!panelOpen && document.pointerLockElement) {
+    // orientation from mouse (chase cam steers the ship; free cam leaves the
+    // ship heading alone so the mouse can orbit the camera)
+    if (!panelOpen && document.pointerLockElement && !world.freeCam) {
       const q = new THREE.Quaternion().setFromEuler(
         eul.set(world.pitch, world.yaw, 0, "YXZ")
       );
@@ -417,20 +425,34 @@ function GameLogic({
 
     // ============ CAMERA ============
     const camPos = tmp.copy(world.pPos);
-    // chase offset behind ship
-    const back = tmp2.set(0, 3.4, -15.5).applyQuaternion(quat);
-    camPos.add(back);
+    if (world.freeCam) {
+      // orbit camera: position on a sphere around the ship, mouse steers it.
+      // ship still flies with WASD; mouse only orbits the view.
+      const cp = Math.cos(world.camPitch);
+      camPos.x += cp * Math.sin(world.camYaw) * world.camDist;
+      camPos.y += Math.sin(world.camPitch) * world.camDist;
+      camPos.z += cp * Math.cos(world.camYaw) * world.camDist;
+    } else {
+      // chase offset behind ship
+      const back = tmp2.set(0, 3.4, -15.5).applyQuaternion(quat);
+      camPos.add(back);
+    }
     // camera shake
     world.shake *= Math.exp(-6 * dt);
     const shakeV = world.shake * 0.6;
     camPos.x += (Math.random() - 0.5) * shakeV;
     camPos.y += (Math.random() - 0.5) * shakeV;
     camPos.z += (Math.random() - 0.5) * shakeV;
-    camera.position.lerp(camPos, 1 - Math.exp(-9 * dt));
-    // look ahead of ship
-    const look = tmp2.copy(world.pPos).addScaledVector(fwd, 14);
-    camera.up.set(0, 1, 0).applyAxisAngle(fwd, world.roll);
-    camera.lookAt(look);
+    camera.position.lerp(camPos, world.freeCam ? 1 - Math.exp(-16 * dt) : 1 - Math.exp(-9 * dt));
+    // look at the ship (free cam) or ahead of it (chase)
+    if (world.freeCam) {
+      camera.up.set(0, 1, 0);
+      camera.lookAt(world.pPos);
+    } else {
+      const look = tmp2.copy(world.pPos).addScaledVector(fwd, 14);
+      camera.up.set(0, 1, 0).applyAxisAngle(fwd, world.roll);
+      camera.lookAt(look);
+    }
     // fov kick on boost
     const pc = camera as THREE.PerspectiveCamera;
     const targetFov = boosting ? 78 : 66;
@@ -946,6 +968,11 @@ export default function GameScene({
       const key = e.key.toLowerCase();
       if (key === " ") e.preventDefault();
       if (key === "tab") e.preventDefault();
+      // F toggles free-cam (orbit camera) — ignore auto-repeat
+      if (key === "f" && !e.repeat) {
+        world.freeCam = !world.freeCam;
+        useGame.getState().toast(world.freeCam ? "Free cam on" : "Free cam off", "info");
+      }
       keys.current[key] = true;
       if (key === "shift") keys.current["shift"] = true;
     };
@@ -994,7 +1021,7 @@ export default function GameScene({
     <Canvas
       camera={{ fov: 66, near: 0.5, far: 9000, position: [0, 14, 355] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
-      dpr={[1, 1.75]}
+      dpr={[1, 1.5]}
       onCreated={({ gl }) => {
         // tone mapping happens in the post chain (after bloom), not here
         gl.toneMapping = THREE.NoToneMapping;
@@ -1034,8 +1061,10 @@ export default function GameScene({
       <FloatTexts />
       {chestVer > -1 && null}
 
-      {/* cinematic post: ACES (moved off the renderer) → bloom → vignette */}
-      <EffectComposer multisampling={4} enableNormalPass={false}>
+      {/* cinematic post: ACES (moved off the renderer) → bloom → vignette.
+          SMAA alone handles AA — multisampling is off to avoid double AA
+          (4× MSAA + SMAA was a per-frame stall that froze the game). */}
+      <EffectComposer multisampling={0} enableNormalPass={false}>
         <Bloom
           mipmapBlur
           intensity={0.75}

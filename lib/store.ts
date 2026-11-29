@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { STARTER_LOADOUT, STARTER_PARTS } from "./parts";
+import { idbStorage, migrateLocalToIDB } from "./idbsave";
 import { deriveStats, xpForLevel } from "./stats";
 import type {
   Loadout,
@@ -316,7 +317,8 @@ export const useGame = create<GameState>()(
     }),
     {
       name: "spacestar-save-v1",
-      storage: createJSONStorage(() => localStorage),
+      // IndexedDB (async) with automatic localStorage migration; see lib/idbsave.ts
+      storage: createJSONStorage(() => idbStorage),
       partialize: (s) => ({
         playerName: s.playerName,
         credits: s.credits,
@@ -346,3 +348,6 @@ export function categoryOfPart(
   if (id.startsWith("utl_")) return "utility";
   return null;
 }
+
+// one-time migration of any old localStorage save into IndexedDB
+void migrateLocalToIDB();

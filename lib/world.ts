@@ -7,6 +7,8 @@
 
 import * as THREE from "three";
 import type { Enemy, EnemyKind, Loadout } from "./types";
+import { PLANETS } from "./planets";
+import { planetPositionAt } from "./orbit";
 
 export interface WorldState {
   time: number;
@@ -29,13 +31,19 @@ export interface WorldState {
   shieldFlash: number;
   /** projected position for interaction checks */
   nearestInteract: string | null;
+  /** free-cam mode: camera orbits the ship instead of chasing */
+  freeCam: boolean;
+  /** free-cam orbit angles + distance */
+  camYaw: number;
+  camPitch: number;
+  camDist: number;
 }
 
 export const world: WorldState = {
   time: 0,
   timeTarget: 0,
   timeTargetAge: -1, // -1 = no server sync yet → free-run until first time msg
-  pPos: new THREE.Vector3(0, 12, 340),
+  pPos: new THREE.Vector3(0, 12, 340), // overridden by resetWorld() on spawn near Verdan
   pVel: new THREE.Vector3(),
   pQuat: new THREE.Quaternion(),
   pThrottle: 0,
@@ -47,6 +55,10 @@ export const world: WorldState = {
   shake: 0,
   shieldFlash: 0,
   nearestInteract: null,
+  freeCam: false,
+  camYaw: 0,
+  camPitch: 0.25,
+  camDist: 34,
 };
 
 /**
@@ -60,7 +72,15 @@ export function resetWorld(spawn?: THREE.Vector3) {
   // NOTE: simTime & server-sync fields are intentionally NOT reset here —
   // respawning must not rewind the orbital clock or break host time sync.
   world.time = 0;
-  world.pPos.copy(spawn ?? new THREE.Vector3(0, 12, 340));
+  if (spawn) {
+    world.pPos.copy(spawn);
+  } else {
+    // default spawn: orbiting above the starter planet Verdan, facing it
+    const verdan = PLANETS.find((p) => p.id === "p_verdan") ?? PLANETS[0];
+    const c = planetPositionAt(verdan, 0);
+    // stand off the sunlit side, high above the surface
+    world.pPos.set(c.x, c.y + verdan.radius + 120, c.z - 220);
+  }
   world.pVel.set(0, 0, 0);
   world.pQuat.identity();
   world.pThrottle = 0;
