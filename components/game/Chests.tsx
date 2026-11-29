@@ -172,7 +172,6 @@ function ChestMesh({
           />
         </mesh>
       )}
-      {!opened && <pointLight color={hue} intensity={1.6} distance={40} decay={2} />}
       {/* rarity float — vanishes once looted */}
       {!opened && (
         <mesh position={[0, 3.4, 0]} rotation={[0, 0, Math.PI / 4]}>

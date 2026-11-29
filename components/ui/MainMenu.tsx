@@ -217,6 +217,7 @@ export default function MainMenu({
                 <span><b className="text-white">SPACE / C</b> — rise / sink</span>
                 <span><b className="text-white">SHIFT</b> — boost</span>
                 <span><b className="text-white">LMB</b> — fire weapons</span>
+                <span><b className="text-white">F</b> — toggle free cam</span>
                 <span><b className="text-white">E</b> — claim / open / loot</span>
                 <span><b className="text-white">B</b> — outpost shop</span>
                 <span><b className="text-white">TAB</b> — ship hangar</span>

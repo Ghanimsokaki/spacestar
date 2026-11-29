@@ -292,14 +292,8 @@ export default function EnemyShip({
           blending={THREE.AdditiveBlending}
         />
       </mesh>
-      <pointLight
-        color={pal.glow}
-        intensity={1.1}
-        distance={26}
-        decay={2}
-        position={[0, 0, -4]}
-      />
-
+      {/* no per-ship pointLight — with 30+ enemies the light count would stall
+         the frame. Emissive hull + additive engine glow + bloom carry the look. */}
       {/* faction ring */}
       {enemy.kind !== "destroyer" && (
         <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -1.2, 0]}>

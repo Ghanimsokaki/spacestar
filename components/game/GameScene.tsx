@@ -447,7 +447,12 @@ function GameLogic({
     // look at the ship (free cam) or ahead of it (chase)
     if (world.freeCam) {
       camera.up.set(0, 1, 0);
-      camera.lookAt(world.pPos);
+      // look a touch past the ship so it sits in the lower third of the frame
+      // and you keep seeing the world ahead instead of the hull filling the view
+      tmp2.copy(world.pPos).sub(camPos);
+      if (tmp2.lengthSq() > 1e-4) tmp2.normalize().multiplyScalar(9);
+      tmp2.add(world.pPos);
+      camera.lookAt(tmp2);
     } else {
       const look = tmp2.copy(world.pPos).addScaledVector(fwd, 14);
       camera.up.set(0, 1, 0).applyAxisAngle(fwd, world.roll);
@@ -802,9 +807,48 @@ function PlayerShipView() {
         color="#4de3ff"
         isLocal
       />
-      {/* engine trail */}
-      <group ref={(g) => { if (g) g.position.copy(world.pPos); }}></group>
+      {/* glow halo — keeps the ship visible/findable in free cam and adds a
+          bloom halo in normal play */}
+      <ShipGlow />
     </group>
+  );
+}
+
+/** pulsing glow sprite pinned to the ship; reads well with bloom and makes
+ *  the ship easy to locate in free cam. */
+function ShipGlow() {
+  const ref = useRef<THREE.Sprite>(null);
+  useFrame((_, dt) => {
+    const m = ref.current;
+    if (!m) return;
+    m.position.copy(world.pPos);
+    const pulse = 1 + Math.sin(performance.now() * 0.004) * 0.06;
+    const s = 15 * pulse;
+    m.scale.set(s, s, s);
+  });
+  const tex = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const ctx = c.getContext("2d")!;
+    const grd = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grd.addColorStop(0, "rgba(120,230,255,0.95)");
+    grd.addColorStop(0.35, "rgba(77,227,255,0.45)");
+    grd.addColorStop(1, "rgba(77,227,255,0)");
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c);
+    return t;
+  }, []);
+  return (
+    <sprite ref={ref} scale={[15, 15, 15]}>
+      <spriteMaterial
+        map={tex}
+        transparent
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+        opacity={0.55}
+      />
+    </sprite>
   );
 }
 

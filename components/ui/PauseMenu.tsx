@@ -204,7 +204,8 @@ export default function PauseMenu({
                 boost · <b className="text-white/70">LMB</b> fire · <b className="text-white/70">Q/E</b>{" "}
                 roll · <b className="text-white/70">SPACE/C</b> up/down · <b className="text-white/70">E</b>{" "}
                 interact · <b className="text-white/70">B</b> shop · <b className="text-white/70">TAB</b>{" "}
-                hangar · <b className="text-white/70">ENTER</b> chat ·{" "}
+                hangar · <b className="text-white/70">F</b> free cam ·{" "}
+                <b className="text-white/70">ENTER</b> chat ·{" "}
                 <b className="text-white/70">ESC</b> menu
               </div>
             </div>

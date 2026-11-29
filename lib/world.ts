@@ -92,6 +92,8 @@ export function resetWorld(spawn?: THREE.Vector3) {
   world.shake = 0;
   world.shieldFlash = 0;
   world.nearestInteract = null;
+  // drop in-flight projectiles so stray shots can't strike the respawn point
+  resetProjectiles();
   // NOTE: timeTarget/timeTargetAge (server sync) are intentionally untouched
   // here — respawning must not drop the host clock lock.
 }

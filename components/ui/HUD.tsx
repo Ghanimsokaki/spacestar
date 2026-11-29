@@ -279,7 +279,7 @@ export default function HUD({
 
       {/* ======== bottom bar: controls hint ======== */}
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 text-[10px] tracking-wider text-white/35">
-        WASD thrust · MOUSE steer · SHIFT boost · LMB fire · E interact · B shop · TAB hangar · ENTER chat · ESC menu
+        WASD thrust · MOUSE steer · SHIFT boost · LMB fire · E interact · B shop · TAB hangar · F free cam · ENTER chat · ESC menu
       </div>
 
       {/* ======== minimap ======== */}

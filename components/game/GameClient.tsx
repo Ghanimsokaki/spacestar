@@ -189,7 +189,11 @@ export default function GameClient() {
           break;
         }
         case "chest": {
-          s.addChest();
+          // only the opener counts the chest (they already incremented locally);
+          // everyone else just gets a heads-up
+          if (msg.by !== net.id) {
+            s.toast("A pilot looted a salvage chest", "info");
+          }
           break;
         }
         case "chat": {

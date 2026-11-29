@@ -94,18 +94,24 @@ export function formatCredits(n: number): string {
 /** weighted part roll shared by GameScene kills/loot and GameClient enemyDead */
 export function randomPartDrop(luck: number): string | null {
   const all = Object.values(PARTS_BY_ID);
-  const legendary = all.filter((p) => p.rarity === "legendary");
-  const epic = all.filter((p) => p.rarity === "epic");
-  const rare = all.filter((p) => p.rarity === "rare");
-  const uncommon = all.filter((p) => p.rarity === "uncommon");
-  const common = all.filter((p) => p.rarity === "common" && p.price > 0);
-  const r = Math.random() * 100;
-  const l = luck;
-  if (r < 1.5 + l * 0.08) return legendary[Math.floor(Math.random() * legendary.length)].id;
-  if (r < 6 + l * 0.12) return epic[Math.floor(Math.random() * epic.length)].id;
-  if (r < 20 + l * 0.2) return rare[Math.floor(Math.random() * rare.length)].id;
-  if (r < 55) return uncommon[Math.floor(Math.random() * uncommon.length)].id;
-  return common[Math.floor(Math.random() * common.length)].id;
+  // tier → parts, highest rarity first; luck widens the top tiers' windows
+  const tiers: { parts: ShipPart[]; cap: number }[] = [
+    { parts: all.filter((p) => p.rarity === "legendary"), cap: 1.5 + luck * 0.08 },
+    { parts: all.filter((p) => p.rarity === "epic"), cap: 6 + luck * 0.12 },
+    { parts: all.filter((p) => p.rarity === "rare"), cap: 20 + luck * 0.2 },
+    { parts: all.filter((p) => p.rarity === "uncommon"), cap: 55 },
+    { parts: all.filter((p) => p.rarity === "common" && p.price > 0), cap: 100 },
+  ];
+  const roll = Math.random() * 100;
+  for (const tier of tiers) {
+    if (tier.parts.length === 0) continue; // never index an empty tier
+    if (roll < tier.cap) {
+      return tier.parts[Math.floor(Math.random() * tier.parts.length)].id;
+    }
+  }
+  // fallback: any part with a price (guaranteed non-empty)
+  const any = all.find((p) => p.price > 0);
+  return any ? any.id : null;
 }
 
 export { STARTER_LOADOUT };
