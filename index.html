@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spacestar — Orbital Command</title>
+  <meta name="description" content="Command an orbital starbase, fly your starship, mine asteroids and defend against raiders. A realistic 3D browser game." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- Title screen -->
+  <div id="title" class="screen">
+    <div class="title-inner">
+      <div class="title-kicker">Unified Stellar Command · Outpost Kepler-442</div>
+      <h1>SPACESTAR</h1>
+      <p class="title-sub">Build your starbase in orbit. Fly your starship. Mine, trade and hold the line against Vorr raiders.</p>
+      <div class="title-buttons">
+        <button id="btn-continue" class="btn primary" hidden>Continue Command</button>
+        <button id="btn-new" class="btn">New Command</button>
+      </div>
+      <div class="title-controls">
+        <div><b>Starbase</b> drag to orbit · scroll to zoom · click a berth to build</div>
+        <div><b>Flight</b> mouse to steer · W/S thrust · A/D strafe · R/F lift · Q/E roll</div>
+        <div><b>Combat</b> Left click / Space beam · Right click / T torpedo · Z flight assist · G dock</div>
+      </div>
+      <div id="loading" class="title-loading">Initialising sensors…</div>
+    </div>
+  </div>
+
+  <!-- Game over -->
+  <div id="gameover" class="screen" hidden>
+    <div class="title-inner">
+      <div class="title-kicker">Command lost</div>
+      <h1 class="small">STATION DESTROYED</h1>
+      <p class="title-sub" id="gameover-stats"></p>
+      <div class="title-buttons"><button id="btn-restart" class="btn primary">Re-establish Command</button></div>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
+    <!-- Resource bar -->
+    <div id="topbar">
+      <div class="res"><span class="lbl">Credits</span><span id="r-credits" class="val">0</span></div>
+      <div class="res"><span class="lbl">Ore</span><span id="r-ore" class="val">0</span></div>
+      <div class="res"><span class="lbl">Power</span><span id="r-power" class="val">0</span></div>
+      <div class="res"><span class="lbl">Crew</span><span id="r-crew" class="val">0</span></div>
+      <div class="res wide"><span class="lbl">Station hull</span><div class="bar"><div id="b-hull" class="fill hull"></div></div></div>
+      <div class="res wide"><span class="lbl">Station shield</span><div class="bar"><div id="b-shield" class="fill shield"></div></div></div>
+      <div class="res"><span class="lbl" id="raid-lbl">Next raid</span><span id="r-raid" class="val">--</span></div>
+    </div>
+
+    <!-- Mode switch -->
+    <div id="modebar">
+      <button id="btn-launch" class="btn primary">Launch Starship</button>
+      <button id="btn-dock" class="btn" hidden>Return to Starbase (G)</button>
+      <button id="btn-help" class="btn ghost">Help (H)</button>
+    </div>
+
+    <!-- Base mode panels -->
+    <div id="basepanel">
+      <div class="panel" id="slot-panel">
+        <div class="panel-title" id="slot-title">Select a berth</div>
+        <div id="slot-body" class="panel-body">Click one of the glowing berths on the station to build or manage a module.</div>
+      </div>
+      <div class="panel" id="shipyard-panel" hidden>
+        <div class="panel-title">Shipyard — <span id="ship-name">USC Meridian</span></div>
+        <div id="shipyard-body" class="panel-body"></div>
+      </div>
+    </div>
+
+    <!-- Flight HUD -->
+    <div id="flighthud" hidden>
+      <div id="crosshair"></div>
+      <div id="aimpoint"></div>
+      <div id="flight-left" class="panel slim">
+        <div class="kv"><span>Speed</span><b id="f-speed">0</b><i>m/s</i></div>
+        <div class="kv"><span>Throttle</span><b id="f-throttle">0</b><i>%</i></div>
+        <div class="kv"><span>Flight assist</span><b id="f-fa">ON</b></div>
+        <div class="kv"><span>Cargo ore</span><b id="f-cargo">0</b><i id="f-cargo-max">/ 60</i></div>
+        <div class="kv"><span>Station</span><b id="f-dist">0</b><i>m</i></div>
+        <div class="mini"><span>Hull</span><div class="bar"><div id="f-hull" class="fill hull"></div></div></div>
+        <div class="mini"><span>Shields</span><div class="bar"><div id="f-shield" class="fill shield"></div></div></div>
+        <div class="mini"><span>Beam heat</span><div class="bar"><div id="f-heat" class="fill heat"></div></div></div>
+        <div class="kv"><span>Torpedoes</span><b id="f-torps">0</b></div>
+      </div>
+      <div id="flight-right" class="panel slim">
+        <canvas id="radar" width="220" height="220"></canvas>
+        <div id="target-info">No target</div>
+      </div>
+      <div id="dock-prompt" hidden>Docking range — press <b>G</b> to dock and unload cargo</div>
+    </div>
+
+    <div id="toasts"></div>
+
+    <div id="help" class="screen dim" hidden>
+      <div class="panel help-panel">
+        <div class="panel-title">Command Manual</div>
+        <div class="panel-body help-grid">
+          <div>
+            <h3>Starbase</h3>
+            <p>Drag to orbit the station, scroll to zoom. Click a glowing berth to build a module. Modules need <b>power</b> and <b>crew</b>. If power runs short every module runs at reduced efficiency.</p>
+            <ul>
+              <li><b>Solar Array</b> – clean power</li>
+              <li><b>Fusion Reactor</b> – lots of power</li>
+              <li><b>Habitat Ring</b> – crew quarters</li>
+              <li><b>Ore Refinery</b> – turns ore into credits</li>
+              <li><b>Defense Battery</b> – beam turret vs raiders</li>
+              <li><b>Shield Generator</b> – station deflector</li>
+              <li><b>Shipyard</b> – starship upgrades</li>
+              <li><b>Sensor Array</b> – early raid warning, more trade</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Flight</h3>
+            <p>Your starship flies with real momentum. <b>Flight assist</b> (Z) fires thrusters to cancel drift — turn it off to coast and slide like a real spacecraft.</p>
+            <ul>
+              <li>Mouse – steer (move away from centre to turn)</li>
+              <li>W / S – forward / reverse thrust</li>
+              <li>A / D – strafe · R / F – up / down · Q / E – roll</li>
+              <li>Shift – afterburner</li>
+              <li>Left click / Space – beam (mines asteroids, damages ships)</li>
+              <li>Right click / T – photon torpedo (locks on nearest target ahead)</li>
+              <li>G – dock when near the station: unloads ore and repairs</li>
+            </ul>
+            <h3>Raids</h3>
+            <p>Vorr raiders attack on a timer and grow stronger each wave. Build defenses and fly out to meet them. If the station hull reaches zero, command is lost.</p>
+          </div>
+        </div>
+        <div class="title-buttons"><button id="btn-help-close" class="btn primary">Close</button></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
