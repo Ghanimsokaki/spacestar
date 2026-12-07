@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32, createNoise3D } from './noise.js';
 
 // ---------- Procedural textures ----------
@@ -120,7 +120,15 @@ export function trussBeam(length, size = 3, mat) {
       const d2 = mesh(diag, m, false); d2.position.set(x + step / 2, side * half, 0); d2.rotation.set(Math.PI / 2, 0, Math.PI / 2 - ang * (x / step % 2 < 1 ? -1 : 1)); g.add(d2);
     }
   }
-  return g;
+  // merge the lattice into a single mesh: one draw call instead of hundreds
+  const geos = [];
+  g.children.forEach((c) => { c.updateMatrix(); const gg = c.geometry.clone(); gg.applyMatrix4(c.matrix); geos.push(gg.index ? gg.toNonIndexed() : gg); });
+  const merged = new THREE.Mesh(mergeGeometries(geos, false), m);
+  geos.forEach((gg) => gg.dispose());
+  merged.castShadow = true; merged.receiveShadow = true;
+  const out = new THREE.Group();
+  out.add(merged);
+  return out;
 }
 
 // ---------- Station hub ----------
@@ -353,67 +361,6 @@ export function berthMarker() {
 }
 
 // ---------- Ships ----------
-
-export function buildPlayerShip() {
-  const M = materials();
-  const g = new THREE.Group();
-  // Forward is -Z.
-  const body = new THREE.Group(); g.add(body);
-  const pts = [];
-  const prof = [[0, -8], [0.8, -7.6], [1.6, -6], [2.2, -3], [2.5, 0], [2.6, 3], [2.4, 6], [1.8, 7], [0, 7]];
-  for (const [r, z] of prof) pts.push(new THREE.Vector2(r, z));
-  const fuselage = mesh(new THREE.LatheGeometry(pts, 24), M.shipHull); fuselage.rotation.x = -Math.PI / 2; fuselage.scale.set(1.3, 1, 0.75); body.add(fuselage);
-  // swept wings
-  const wingShape = new THREE.Shape();
-  wingShape.moveTo(0, -3); wingShape.lineTo(7.5, 3.5); wingShape.lineTo(7.5, 5.5); wingShape.lineTo(0, 5); wingShape.closePath();
-  const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.45, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.15, bevelSegments: 1 });
-  wingGeo.rotateX(Math.PI / 2); wingGeo.translate(0, 0.2, 0);
-  for (const s of [-1, 1]) {
-    const w = mesh(wingGeo, M.shipHull); w.scale.x = s; w.position.x = s * 1.8; body.add(w);
-    // engine pods
-    const pod = mesh(new THREE.CylinderGeometry(0.95, 1.15, 8, 16), M.dark); pod.rotation.x = Math.PI / 2; pod.position.set(s * 6.8, 0, 2.5); body.add(pod);
-    const intake = mesh(new THREE.TorusGeometry(0.95, 0.18, 6, 16), M.truss); intake.position.set(s * 6.8, 0, -1.5); body.add(intake);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.25, 5.5), M.glowBlue); stripe.position.set(s * 7.85, 0, 2.5); body.add(stripe);
-    const wingtip = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 6), s > 0 ? M.glowGreen : M.glowRed); wingtip.position.set(s * 9.4, 0.2, 4.6); body.add(wingtip);
-  }
-  // cockpit canopy
-  const canopy = mesh(new THREE.SphereGeometry(1.25, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b1a2a, roughness: 0.05, metalness: 0.9 }));
-  canopy.scale.set(1, 0.7, 2.4); canopy.position.set(0, 1.35, -3.5); body.add(canopy);
-  // dorsal fin
-  const fin = mesh(new THREE.BoxGeometry(0.3, 2.4, 4), M.shipHull); fin.position.set(0, 2.2, 4.2); fin.rotation.x = -0.3; body.add(fin);
-
-  // engine glows
-  const flames = [];
-  const glowTex = makeGlowTexture();
-  for (const x of [-6.8, 6.8, 0]) {
-    const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(0.6, 1.4, 3.0), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true }));
-    f.position.set(x, 0, x === 0 ? 7.4 : 6.9); f.scale.setScalar(x === 0 ? 1 : 1.5);
-    body.add(f); flames.push(f);
-  }
-  // headlight for nearby illumination
-  const light = new THREE.PointLight(0x9fd0ff, 0, 40, 2);
-  light.position.set(0, 0, 9); g.add(light);
-  g.userData = { flames, light, body };
-  return g;
-}
-
-export function buildRaider() {
-  const M = materials();
-  const g = new THREE.Group();
-  const hullGeo = new THREE.ConeGeometry(2.6, 12, 4, 1);
-  hullGeo.rotateX(-Math.PI / 2); hullGeo.rotateZ(Math.PI / 4);
-  const hull = mesh(hullGeo, M.raiderHull); hull.scale.set(1.4, 0.55, 1); g.add(hull);
-  for (const s of [-1, 1]) {
-    const wing = mesh(new THREE.BoxGeometry(7, 0.35, 4.5), M.raiderHull);
-    wing.position.set(s * 4.5, 0, 2.5); wing.rotation.y = s * 0.35; wing.rotation.z = s * -0.25; g.add(wing);
-    const blade = mesh(new THREE.BoxGeometry(0.35, 3.2, 5.5), M.dark); blade.position.set(s * 7.9, 0.6, 3.6); g.add(blade);
-    const eng = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), M.glowRed); eng.position.set(s * 2, 0, 6.1); g.add(eng);
-  }
-  const eye = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 0.6), M.glowRed); eye.position.set(0, 0.9, -2.5); g.add(eye);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture(), color: new THREE.Color(3, 0.5, 0.3), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true }));
-  glow.position.set(0, 0, 6.5); glow.scale.setScalar(5); g.add(glow);
-  return g;
-}
 
 let _glowTex = null;
 export function makeGlowTexture() {

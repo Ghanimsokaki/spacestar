@@ -123,6 +123,34 @@ export function sfx(name, vol = 1) {
   } else if (name === 'error') {
     const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 180;
     o.connect(g); env(g, 0.005, 0.06 * vol, 0.2); o.start(); o.stop(t + 0.25);
+  } else if (name === 'warpcharge') {
+    const o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(60, t); o.frequency.exponentialRampToValueAtTime(420, t + 3);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(2400, t + 3);
+    o.connect(f).connect(g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12 * vol, t + 2.5); g.gain.linearRampToValueAtTime(0, t + 3.4);
+    o.start(); o.stop(t + 3.5);
+  } else if (name === 'warpjump') {
+    const n = noiseSource(); const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.8;
+    f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(200, t + 1.5);
+    n.connect(f).connect(g); env(g, 0.01, 0.6 * vol, 1.6); n.start(); n.stop(t + 1.8);
+  } else if (name === 'warpexit') {
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(80, t + 0.8);
+    o.connect(g); env(g, 0.01, 0.2 * vol, 0.9); o.start(); o.stop(t + 1);
+  } else if (name === 'chest') {
+    [523, 659, 784, 1047].forEach((fr, i) => {
+      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = fr;
+      const gg = ctx.createGain(); gg.connect(master);
+      gg.gain.setValueAtTime(0, t + i * 0.09); gg.gain.linearRampToValueAtTime(0.12 * vol, t + i * 0.09 + 0.01); gg.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.09 + 0.6);
+      o.connect(gg); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.7);
+    });
+  } else if (name === 'quest') {
+    [392, 523, 659, 784].forEach((fr, i) => {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = fr;
+      const gg = ctx.createGain(); gg.connect(master);
+      gg.gain.setValueAtTime(0, t + i * 0.12); gg.gain.linearRampToValueAtTime(0.14 * vol, t + i * 0.12 + 0.01); gg.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.12 + 0.5);
+      o.connect(gg); o.start(t + i * 0.12); o.stop(t + i * 0.12 + 0.6);
+    });
   } else {
     g.disconnect();
   }

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { asteroidGeometries, asteroidMaterial, buildRaider, makeGlowTexture } from './models.js';
+import { asteroidGeometries, makeGlowTexture } from './models.js';
+import { buildRaiderModel } from './shipmodels.js';
 import { MODULES } from './state.js';
+import { LOCATIONS } from './data.js';
 import { SHIELD_RADIUS } from './station.js';
-import { SHIP_RADIUS } from './player.js';
 import { mulberry32 } from './noise.js';
 
 const _v = new THREE.Vector3();
@@ -13,7 +14,11 @@ const _q = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 const SHIELD_CENTER = new THREE.Vector3(0, 10, 0);
 
-const RAIDER_RADIUS = 8;
+const RAIDER_KINDS = {
+  raider: { name: 'Vorr Raider', hp: 55, dmg: 6, speed: 115, fire: 1.1, bounty: 40, radius: 8 },
+  marauder: { name: 'Vorr Marauder', hp: 130, dmg: 10, speed: 98, fire: 0.75, bounty: 110, radius: 14 },
+  warden: { name: 'Vorr Warden', hp: 420, dmg: 16, speed: 70, fire: 0.55, bounty: 420, radius: 30 },
+};
 
 function raySphere(o, d, c, r, maxT) {
   const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z;
@@ -28,86 +33,150 @@ function raySphere(o, d, c, r, maxT) {
   return t;
 }
 
+function cloneModel(t) {
+  const ud = t.userData;
+  t.userData = {};
+  const c = t.clone();
+  t.userData = ud;
+  c.userData = { flames: c.children.filter((o) => o.isSprite), gunPoints: ud.gunPoints, length: ud.length, radius: ud.radius };
+  return c;
+}
+
 export class Combat {
-  constructor(scene, fx) {
+  constructor(scene, fx, sectors) {
     this.scene = scene;
     this.fx = fx;
+    this.sectors = sectors;
     this.asteroids = [];
     this.raiders = [];
     this.projectiles = [];
     this.turretState = new Map();
     this.glowTex = makeGlowTexture();
+    this.templates = {};
+    this.cullT = 0;
     this.spawnAsteroids();
+  }
+
+  template(kind) {
+    if (!this.templates[kind]) {
+      const m = buildRaiderModel(kind);
+      const light = m.children.find((c) => c.isPointLight);
+      if (light) m.remove(light);
+      this.templates[kind] = m;
+    }
+    return cloneModel(this.templates[kind]);
   }
 
   // ---------------- Asteroids ----------------
   spawnAsteroids() {
-    const geos = asteroidGeometries(8);
-    const mat = asteroidMaterial();
+    const rockGeos = asteroidGeometries(8);
+    const iceGeos = rockGeos.map((g) => {
+      const ig = g.clone();
+      const c = ig.attributes.color.clone();
+      for (let i = 0; i < c.count; i++) {
+        const vein = c.getX(i) > c.getY(i) * 1.3;
+        if (vein) c.setXYZ(i, 0.35, 0.95, 1.1); else { const b = 0.55 + Math.random() * 0.15; c.setXYZ(i, b * 0.85, b * 0.93, b); }
+      }
+      ig.setAttribute('color', c);
+      return ig;
+    });
+    const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.1 });
+    const iceMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.05, emissive: new THREE.Color(0.02, 0.06, 0.09) });
     const rand = mulberry32(77);
-    const beltNormal = new THREE.Vector3(0.15, 1, -0.1).normalize();
-    const beltQ = new THREE.Quaternion().setFromUnitVectors(UP, beltNormal);
-    for (let i = 0; i < 150; i++) {
-      const m = new THREE.Mesh(geos[i % geos.length], mat);
-      const radius = 3 + Math.pow(rand(), 2.2) * 30;
-      m.scale.setScalar(radius);
-      m.rotation.set(rand() * 6, rand() * 6, rand() * 6);
-      const a = {
-        mesh: m, radius, maxOre: Math.round(radius * radius * 0.6 + 10), ore: 0,
-        spin: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.3),
-        respawn: 0, baseScale: radius,
-      };
-      a.ore = a.maxOre;
-      this.placeAsteroid(a, rand, beltQ);
-      this.scene.add(m);
-      this.asteroids.push(a);
-    }
-    this.beltQ = beltQ;
-    this.rand = rand;
-  }
-
-  placeAsteroid(a, rand = Math.random, beltQ = this.beltQ) {
-    // belt: arc on one side of the station, between 500 and 1500 m
-    const ang = (rand() - 0.5) * Math.PI * 1.3 + Math.PI * 0.25;
-    const dist = 500 + rand() * 1000;
-    const h = (rand() - 0.5) * 140;
-    a.mesh.position.set(Math.cos(ang) * dist, h, Math.sin(ang) * dist).applyQuaternion(beltQ);
+    const field = (loc, kind, count, inner, outer, thick, arc = Math.PI * 2, arcStart = 0) => {
+      const center = new THREE.Vector3(...LOCATIONS.find((l) => l.id === loc).pos);
+      for (let i = 0; i < count; i++) {
+        const geos = kind === 'ice' ? iceGeos : rockGeos;
+        const m = new THREE.Mesh(geos[i % geos.length], kind === 'ice' ? iceMat : rockMat);
+        const radius = 3 + Math.pow(rand(), 2.2) * (kind === 'ice' ? 34 : 30);
+        m.scale.setScalar(radius);
+        m.rotation.set(rand() * 6, rand() * 6, rand() * 6);
+        const a = {
+          mesh: m, kind, loc, radius, baseScale: radius,
+          maxOre: Math.round(radius * radius * 0.6 + 10), ore: 0,
+          spin: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.3),
+          respawn: 0, depleted: false,
+          place: () => {
+            const ang = arcStart + (rand() - 0.5) * arc;
+            const dist = inner + rand() * (outer - inner);
+            m.position.set(Math.cos(ang) * dist, (rand() - 0.5) * thick, Math.sin(ang) * dist).add(center);
+          },
+        };
+        a.ore = a.maxOre;
+        a.place();
+        this.scene.add(m);
+        this.asteroids.push(a);
+      }
+    };
+    field('home', 'rock', 110, 500, 1500, 140, Math.PI * 1.3, Math.PI * 0.25);
+    field('ice', 'ice', 70, 0, 2600, 700);
+    field('moon', 'rock', 35, 200, 1600, 400);
+    field('wrecks', 'rock', 25, 300, 1800, 500);
   }
 
   depleteAsteroid(a) {
-    this.fx.explosion(a.mesh.position.clone(), Math.min(2.5, a.radius / 10), new THREE.Color(2, 1.4, 0.9));
+    this.fx.explosion(a.mesh.position.clone(), Math.min(2.5, a.radius / 10), a.kind === 'ice' ? new THREE.Color(1, 2, 3) : new THREE.Color(2, 1.4, 0.9));
     a.mesh.visible = false;
-    a.respawn = 90;
+    a.depleted = true;
+    a.respawn = 120;
   }
 
   // ---------------- Raiders ----------------
-  spawnWave(wave, game) {
+  spawnRaider(kind, pos, opts) {
+    const k = RAIDER_KINDS[kind];
+    const mesh = this.template(kind);
+    mesh.position.copy(pos);
+    this.scene.add(mesh);
+    const lvl = opts.level || 1;
+    const hp = k.hp * (1 + lvl * 0.22);
+    const r = {
+      mesh, kind, name: k.name, hp, maxHp: hp, radius: k.radius,
+      vel: new THREE.Vector3(),
+      fireCd: 2 + Math.random() * 3,
+      orbitSign: Math.random() < 0.5 ? -1 : 1,
+      orbitPhase: Math.random() * 6,
+      targetModule: undefined,
+      tgtPos: new THREE.Vector3(),
+      damage: k.dmg * (1 + lvl * 0.13),
+      speed: k.speed * (1 + Math.min(lvl, 10) * 0.04),
+      fireRate: k.fire,
+      bounty: Math.round(k.bounty * (1 + lvl * 0.12)),
+      raid: !!opts.raid,
+      anchor: opts.anchor ? opts.anchor.clone() : null,
+      loc: opts.loc || 'home',
+    };
+    this.raiders.push(r);
+    return r;
+  }
+
+  spawnWave(wave) {
     const count = Math.min(16, 2 + Math.floor(wave * 1.4));
     const dir = new THREE.Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 0.5, Math.random() - 0.5).normalize();
     const center = dir.clone().multiplyScalar(2400);
     for (let i = 0; i < count; i++) {
-      const mesh = buildRaider();
-      mesh.position.copy(center).add(new THREE.Vector3((Math.random() - 0.5) * 300, (Math.random() - 0.5) * 150, (Math.random() - 0.5) * 300));
-      mesh.lookAt(0, 0, 0);
-      mesh.rotateY(Math.PI); // model faces -Z, lookAt points +Z at target
-      this.scene.add(mesh);
-      const elite = wave >= 4 && i % 4 === 0;
-      if (elite) mesh.scale.setScalar(1.5);
-      const hp = (55 + wave * 12) * (elite ? 2.2 : 1);
-      this.raiders.push({
-        mesh, hp, maxHp: hp, elite,
-        vel: dir.clone().multiplyScalar(-90),
-        fireCd: 2 + Math.random() * 3,
-        orbitPhase: Math.random() * Math.PI * 2,
-        orbitSign: Math.random() < 0.5 ? -1 : 1,
-        targetModule: undefined,
-        tgtPos: new THREE.Vector3(),
-        damage: (6 + wave * 0.8) * (elite ? 1.6 : 1),
-        speed: (105 + Math.min(wave, 10) * 6) * (elite ? 0.85 : 1),
-        name: elite ? 'Vorr Marauder' : 'Vorr Raider',
-      });
+      const kind = wave >= 8 && i === 0 ? 'warden' : wave >= 3 && i % 4 === 0 ? 'marauder' : 'raider';
+      const p = center.clone().add(new THREE.Vector3((Math.random() - 0.5) * 300, (Math.random() - 0.5) * 150, (Math.random() - 0.5) * 300));
+      const r = this.spawnRaider(kind, p, { raid: true, level: wave });
+      r.vel.copy(dir).multiplyScalar(-90);
+      r.mesh.lookAt(0, 0, 0); r.mesh.rotateY(Math.PI);
     }
     return count;
+  }
+
+  spawnPatrol(locId, level) {
+    const loc = LOCATIONS.find((l) => l.id === locId);
+    const center = new THREE.Vector3(...loc.pos);
+    const n = 2 + loc.danger + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const kind = loc.danger >= 5 ? (i === 0 ? 'warden' : i % 2 ? 'marauder' : 'raider') : loc.danger >= 3 && i % 3 === 0 ? 'marauder' : 'raider';
+      const p = center.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(900 + Math.random() * 700));
+      this.spawnRaider(kind, p, { level: level + loc.danger, anchor: center, loc: locId });
+    }
+    return n;
+  }
+
+  raidersAt(locId) {
+    return this.raiders.filter((r) => r.loc === locId).length;
   }
 
   damageRaider(r, amount, game) {
@@ -115,22 +184,29 @@ export class Combat {
     r.hp -= amount;
     r.lastHit = game.time;
     if (r.hp <= 0) {
-      this.fx.explosion(r.mesh.position.clone(), r.elite ? 2 : 1.3);
-      game.audio.sfx('explosion');
+      this.fx.explosion(r.mesh.position.clone(), r.radius / 6);
+      game.audio.sfx(r.kind === 'warden' ? 'bigexplosion' : 'explosion');
       this.scene.remove(r.mesh);
       this.raiders.splice(this.raiders.indexOf(r), 1);
-      const bounty = Math.round((40 + game.state.wave * 6) * (r.elite ? 2 : 1));
-      game.state.credits += bounty;
-      game.state.stats.earned += bounty;
+      game.state.credits += r.bounty;
+      game.state.stats.earned += r.bounty;
       game.state.stats.kills++;
-      game.ui.toast(`${r.name} destroyed  +${bounty} cr bounty`, 'good');
+      game.emit('kill', 1);
+      game.ui.toast(`${r.name} destroyed  +${r.bounty} cr`, 'good');
+      if (r.kind === 'warden' || (r.kind === 'marauder' && Math.random() < 0.3)) {
+        const tier = r.kind === 'warden' ? (Math.random() < 0.3 ? 'legendary' : 'epic') : 'rare';
+        game.grantChest(tier, `${r.name} dropped a ${tier} chest!`);
+      }
     }
   }
 
-  clearRaiders() {
-    for (const r of this.raiders) this.scene.remove(r.mesh);
-    this.raiders.length = 0;
-    for (const p of this.projectiles) this.scene.remove(p.sprite);
+  clearRaiders(filter = () => true) {
+    for (const r of this.raiders.filter(filter)) this.scene.remove(r.mesh);
+    this.raiders = this.raiders.filter((r) => !filter(r));
+  }
+
+  clearProjectiles() {
+    for (const p of this.projectiles) { this.scene.remove(p.sprite); p.sprite.material.dispose(); }
     this.projectiles.length = 0;
   }
 
@@ -142,26 +218,22 @@ export class Combat {
     return s;
   }
 
-  fireTorpedo(player) {
+  fireTorpedo(player, stats) {
     const fwd = player.forward(new THREE.Vector3());
-    // lock the raider closest to the reticle
     let best = null, bestScore = Infinity;
     for (const r of this.raiders) {
       _v.subVectors(r.mesh.position, player.pos);
       const d = _v.length();
-      if (d > 2200) continue;
+      if (d > 2600) continue;
       const ang = _v.normalize().angleTo(fwd);
-      if (ang > 0.4) continue;
+      if (ang > 0.45) continue;
       const score = ang * 1000 + d * 0.1;
       if (score < bestScore) { bestScore = score; best = r; }
     }
-    const origin = new THREE.Vector3(0, -1.2, -8).applyQuaternion(player.quat).add(player.pos);
-    const sprite = this.makeBolt(new THREE.Color(4, 1.2, 0.6), 7);
-    this.projectiles.push({
-      sprite, owner: 'player', kind: 'torpedo', target: best, life: 7,
-      vel: player.vel.clone().addScaledVector(fwd, 340),
-    });
-    this.lastLock = best;
+    const origin = player.nosePoint(new THREE.Vector3());
+    const sprite = this.makeBolt(new THREE.Color(4, 1.2, 0.6), 7 + stats.length * 0.05);
+    sprite.position.copy(origin);
+    this.projectiles.push({ sprite, owner: 'player', kind: 'torpedo', target: best, life: 8, damage: stats.torpDamage, vel: player.vel.clone().addScaledVector(fwd, 360) });
     this.game.audio.sfx('torpedo');
   }
 
@@ -169,11 +241,11 @@ export class Combat {
     let best = null;
     let bestT = maxT;
     for (const r of this.raiders) {
-      const t = raySphere(origin, dir, r.mesh.position, RAIDER_RADIUS * r.mesh.scale.x, bestT);
+      const t = raySphere(origin, dir, r.mesh.position, r.radius, bestT);
       if (t >= 0 && t < bestT) { bestT = t; best = { kind: 'raider', obj: r }; }
     }
     for (const a of this.asteroids) {
-      if (!a.mesh.visible) continue;
+      if (a.depleted || !a.mesh.visible) continue;
       const t = raySphere(origin, dir, a.mesh.position, a.radius * 0.88, bestT);
       if (t >= 0 && t < bestT) { bestT = t; best = { kind: 'asteroid', obj: a }; }
     }
@@ -185,92 +257,98 @@ export class Combat {
 
   // ---------------- Update ----------------
   update(dt, game) {
-    const { player, station, state } = game;
+    const { player, station, state, camera } = game;
+    const pStats = game.shipStats;
 
-    // asteroids
+    // cull far asteroids from rendering every half second
+    this.cullT -= dt;
+    if (this.cullT <= 0) {
+      this.cullT = 0.5;
+      for (const a of this.asteroids) a.mesh.visible = !a.depleted && a.mesh.position.distanceToSquared(camera.position) < 12000 * 12000;
+    }
+
     for (const a of this.asteroids) {
-      if (!a.mesh.visible) {
+      if (a.depleted) {
         a.respawn -= dt;
         if (a.respawn <= 0) {
-          a.ore = a.maxOre; a.mesh.visible = true; a.mesh.scale.setScalar(a.baseScale);
-          this.placeAsteroid(a);
-          // never respawn on top of the player
-          if (a.mesh.position.distanceTo(player.pos) < a.radius + 60) a.mesh.position.addScaledVector(UP, a.radius + 80);
+          a.ore = a.maxOre; a.depleted = false; a.mesh.scale.setScalar(a.baseScale); a.radius = a.baseScale;
+          a.place();
+          if (a.mesh.position.distanceTo(player.pos) < a.radius + pStats.radius + 80) a.mesh.position.addScaledVector(UP, a.radius + 150);
         }
         continue;
       }
-      a.mesh.rotation.x += a.spin.x * dt; a.mesh.rotation.y += a.spin.y * dt; a.mesh.rotation.z += a.spin.z * dt;
-      // shrink as ore is extracted
+      if (!a.mesh.visible) continue;
+      a.mesh.rotation.x += a.spin.x * dt; a.mesh.rotation.y += a.spin.y * dt;
       const k = 0.55 + 0.45 * (a.ore / a.maxOre);
-      a.mesh.scale.setScalar(a.baseScale * k);
       a.radius = a.baseScale * k;
+      a.mesh.scale.setScalar(a.radius);
     }
 
-    // raiders
-    const playerFlying = player.alive && !player.docked;
+    const playerFlying = player.alive && !player.docked && !player.warping;
     for (const r of this.raiders) {
       const pos = r.mesh.position;
       let targetPos, standoff, targetKind;
       const dPlayer = playerFlying ? pos.distanceTo(player.pos) : Infinity;
-      if (dPlayer < 650 || (r.lastHit && game.time - r.lastHit < 6 && dPlayer < 1200)) {
-        targetPos = player.pos; standoff = 160; targetKind = 'player';
-      } else {
+      const aggro = r.raid ? 700 : 1600;
+      if (dPlayer < aggro || (r.lastHit && game.time - r.lastHit < 8 && dPlayer < 2500)) {
+        targetPos = player.pos; standoff = 160 + pStats.radius + r.radius * 2; targetKind = 'player';
+      } else if (r.raid) {
         if (r.targetModule === undefined || (r.targetModule >= 0 && !state.slots[r.targetModule])) {
           const built = state.slots.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
           r.targetModule = built.length && Math.random() < 0.8 ? built[Math.floor(Math.random() * built.length)] : -1;
         }
         targetPos = r.targetModule >= 0 ? station.berthWorldPos(r.targetModule, r.tgtPos) : r.tgtPos.set(0, 0, 0);
         standoff = 300; targetKind = 'station';
+      } else {
+        targetPos = r.anchor; standoff = 1100; targetKind = 'patrol';
       }
-      // orbit point around target
       r.orbitPhase += dt * 0.35 * r.orbitSign;
       const toMe = _v.subVectors(pos, targetPos);
-      const dist = toMe.length();
+      const dist = toMe.length() || 1;
       const tangent = _v2.crossVectors(toMe, UP).normalize().multiplyScalar(r.orbitSign);
       const desired = new THREE.Vector3();
-      if (dist > standoff * 1.6) desired.copy(toMe).normalize().multiplyScalar(-r.speed * 1.3);
+      if (dist > standoff * 1.6) desired.copy(toMe).multiplyScalar(-1 / dist * r.speed * 1.3);
       else {
-        desired.copy(tangent).multiplyScalar(r.speed);
+        desired.copy(tangent).multiplyScalar(targetKind === 'patrol' ? r.speed * 0.5 : r.speed);
         desired.addScaledVector(toMe.normalize(), (standoff - dist) * 0.8);
         desired.y += Math.sin(game.time * 0.7 + r.orbitPhase) * 20;
       }
-      // avoid station structure
-      const push = station.collide(pos, 18);
-      if (push) desired.addScaledVector(push.normalize(), 200);
-      // steering with limited acceleration
+      if (r.loc === 'home') { const push = station.collide(pos, r.radius + 10); if (push) desired.addScaledVector(push.normalize(), 200); }
+      // don't ram the player
+      if (targetKind === 'player' && dPlayer < pStats.radius + r.radius + 40) desired.addScaledVector(_v3.subVectors(pos, player.pos).normalize(), 220);
       const steer = desired.sub(r.vel);
       const maxAcc = 70 * dt;
       if (steer.length() > maxAcc) steer.setLength(maxAcc);
       r.vel.add(steer);
       pos.addScaledVector(r.vel, dt);
 
-      // orientation: face target when in range to shoot, else velocity
       const aimDir = _v.subVectors(targetPos, pos);
       const aimDist = aimDir.length();
       aimDir.normalize();
-      const faceDir = aimDist < 650 ? aimDir : _v2.copy(r.vel).normalize();
+      const faceDir = aimDist < 700 && targetKind !== 'patrol' ? aimDir : _v2.copy(r.vel).normalize();
       _m.lookAt(pos, _v3.copy(pos).add(faceDir), UP);
       _q.setFromRotationMatrix(_m);
       r.mesh.quaternion.slerp(_q, Math.min(1, dt * 3));
 
       r.fireCd -= dt;
       const fwd = _v2.set(0, 0, -1).applyQuaternion(r.mesh.quaternion);
-      if (r.fireCd <= 0 && aimDist < 620 && fwd.angleTo(aimDir) < 0.35) {
-        r.fireCd = (r.elite ? 0.7 : 1.1) + Math.random() * 0.8;
-        // lead the target a little
-        const lead = targetKind === 'player' ? player.vel.clone().multiplyScalar(aimDist / 320 * 0.7) : new THREE.Vector3();
-        const dir = _v3.copy(targetPos).add(lead).sub(pos).normalize();
-        dir.x += (Math.random() - 0.5) * 0.04; dir.y += (Math.random() - 0.5) * 0.04; dir.normalize();
-        for (const side of r.elite ? [-3, 3] : [0]) {
-          const sp = this.makeBolt(new THREE.Color(3.5, 0.3, 1.2), r.elite ? 6 : 4.5);
-          sp.position.copy(pos).addScaledVector(fwd, 7).add(new THREE.Vector3(side, 0, 0).applyQuaternion(r.mesh.quaternion));
-          this.projectiles.push({ sprite: sp, owner: 'enemy', kind: 'bolt', vel: dir.clone().multiplyScalar(340).add(r.vel), life: 3, damage: r.damage });
+      if (targetKind !== 'patrol' && r.fireCd <= 0 && aimDist < 650 + r.radius * 4 && fwd.angleTo(aimDir) < 0.4) {
+        r.fireCd = r.fireRate + Math.random() * 0.8;
+        const lead = targetKind === 'player' ? player.vel.clone().multiplyScalar(aimDist / 340 * 0.7) : new THREE.Vector3();
+        const pts = r.mesh.userData.gunPoints;
+        for (const gp of pts.slice(0, 3)) {
+          const from = gp.clone().applyMatrix4(r.mesh.matrixWorld);
+          const dir = _v3.copy(targetPos).add(lead).sub(from).normalize();
+          dir.x += (Math.random() - 0.5) * 0.04; dir.y += (Math.random() - 0.5) * 0.04; dir.normalize();
+          const sp = this.makeBolt(new THREE.Color(3.5, 0.3, 1.2), 4 + r.radius * 0.12);
+          sp.position.copy(from);
+          this.projectiles.push({ sprite: sp, owner: 'enemy', kind: 'bolt', vel: dir.clone().multiplyScalar(340).add(r.vel), life: 3.2, damage: r.damage });
         }
-        if (pos.distanceTo(game.camera.position) < 900) game.audio.sfx('enemyfire', 0.7);
+        if (pos.distanceTo(camera.position) < 1000) game.audio.sfx('enemyfire', 0.7);
       }
     }
 
-    // turrets
+    // station turrets
     const stats = game.stationStats;
     for (const b of station.turrets()) {
       let ts = this.turretState.get(b);
@@ -278,10 +356,10 @@ export class Combat {
       ts.cd -= dt;
       const def = MODULES.turret;
       const range = def.range + (b.level - 1) * 100;
-      const muzzleBase = station.berthWorldPos(station.berths.indexOf(b), _v);
+      const base = station.berthWorldPos(station.berths.indexOf(b), _v);
       let target = null, bestD = range;
       for (const r of this.raiders) {
-        const d = r.mesh.position.distanceTo(muzzleBase);
+        const d = r.mesh.position.distanceTo(base);
         if (d < bestD) { bestD = d; target = r; }
       }
       if (!target) continue;
@@ -289,7 +367,7 @@ export class Combat {
       if (ts.cd <= 0 && stats.eff > 0.05) {
         ts.cd = def.rate / (0.4 + 0.6 * stats.eff) * (b.level >= 3 ? 0.75 : 1);
         this.fx.zap(muzzle, target.mesh.position.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(2)), new THREE.Color(1.0, 0.6, 0.2), 0.9, 0.18);
-        if (target.mesh.position.distanceTo(game.camera.position) < 1200) game.audio.sfx('turret', 0.6);
+        if (target.mesh.position.distanceTo(camera.position) < 1200) game.audio.sfx('turret', 0.6);
         this.damageRaider(target, def.damage * b.level * stats.eff, game);
       }
     }
@@ -301,7 +379,7 @@ export class Combat {
       const pos = p.sprite.position;
       if (p.kind === 'torpedo') {
         if (p.target && this.raiders.includes(p.target)) {
-          const want = _v.subVectors(p.target.mesh.position, pos).normalize().multiplyScalar(420);
+          const want = _v.subVectors(p.target.mesh.position, pos).normalize().multiplyScalar(440);
           p.vel.lerp(want, Math.min(1, dt * 2.2));
         }
         p.sprite.scale.setScalar(6 + Math.random() * 3);
@@ -311,29 +389,24 @@ export class Combat {
       let hit = false;
       if (p.owner === 'player') {
         for (const r of this.raiders) {
-          if (r.mesh.position.distanceTo(pos) < RAIDER_RADIUS * r.mesh.scale.x + 4) {
+          if (r.mesh.position.distanceTo(pos) < r.radius + 4) {
             this.fx.explosion(pos.clone(), 0.9, new THREE.Color(3, 1.2, 0.6));
             game.audio.sfx('explosion', 0.7);
-            this.damageRaider(r, 90 * (1 + game.state.ship.weapons * 0.2), game);
+            this.damageRaider(r, p.damage, game);
             hit = true; break;
           }
         }
-        for (const a of this.asteroids) {
-          if (hit) break;
-          if (a.mesh.visible && a.mesh.position.distanceTo(pos) < a.radius * 0.9) {
-            this.fx.explosion(pos.clone(), 0.8); hit = true;
-          }
+        if (!hit) for (const a of this.asteroids) {
+          if (!a.depleted && a.mesh.visible && a.mesh.position.distanceTo(pos) < a.radius * 0.9) { this.fx.explosion(pos.clone(), 0.8); hit = true; break; }
         }
       } else {
-        // vs player
-        if (playerFlying && player.pos.distanceTo(pos) < SHIP_RADIUS + 3) {
+        if (playerFlying && player.pos.distanceTo(pos) < pStats.radius + 3) {
           player.damage(p.damage, game);
           this.fx.spark(pos.clone(), player.shield > 0 ? new THREE.Color(0.6, 1.4, 3) : new THREE.Color(3, 1.5, 0.5));
           game.audio.sfx('hit', 0.8);
           hit = true;
         }
-        // vs station shield bubble
-        if (!hit) {
+        if (!hit && pos.lengthSq() < 600 * 600) {
           const dPrev = prev.distanceTo(SHIELD_CENTER), dNow = pos.distanceTo(SHIELD_CENTER);
           if (state.stationShield > 1 && dPrev >= SHIELD_RADIUS && dNow < SHIELD_RADIUS) {
             game.damageStation(p.damage, pos, true);

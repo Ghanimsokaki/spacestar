@@ -170,3 +170,51 @@ export function createShieldBubble(radius) {
   m.renderOrder = 5;
   return { mesh: m, uniforms, hit(localDir) { uniforms.uHit.value.copy(localDir).normalize(); uniforms.uHitT.value = 0; } };
 }
+
+// Star streaks around the camera while charging and travelling at warp.
+export class WarpFx {
+  constructor(scene, camera) {
+    this.camera = camera;
+    const N = 260;
+    this.N = N;
+    this.seeds = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const a = Math.random() * Math.PI * 2, r = 6 + Math.random() * 60;
+      this.seeds[i * 3] = Math.cos(a) * r; this.seeds[i * 3 + 1] = Math.sin(a) * r; this.seeds[i * 3 + 2] = Math.random();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3));
+    const col = new Float32Array(N * 6);
+    for (let i = 0; i < N; i++) { col.set([0, 0, 0], i * 6); col.set([0.7, 0.85, 1.4], i * 6 + 3); }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    this.lines.frustumCulled = false;
+    this.lines.visible = false;
+    scene.add(this.lines);
+    this.intensity = 0;
+    this.dir = new THREE.Vector3(0, 0, -1);
+    this.phase = 0;
+  }
+  set(intensity, dir) { this.intensity = intensity; if (dir) this.dir.copy(dir).normalize(); }
+  update(dt) {
+    const k = this.intensity;
+    this.lines.visible = k > 0.01;
+    if (!this.lines.visible) return;
+    this.phase += dt * (0.4 + k * 3);
+    const pos = this.lines.geometry.attributes.position;
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), this.dir);
+    const cam = this.camera.position;
+    const len = 4 + k * 140;
+    const v = new THREE.Vector3(), w = new THREE.Vector3();
+    for (let i = 0; i < this.N; i++) {
+      const sx = this.seeds[i * 3], sy = this.seeds[i * 3 + 1];
+      const z = -(((this.seeds[i * 3 + 2] + this.phase) % 1) * 400 - 80);
+      v.set(sx, sy, z).applyQuaternion(q).add(cam);
+      w.set(sx, sy, z + len).applyQuaternion(q).add(cam);
+      pos.setXYZ(i * 2, v.x, v.y, v.z);
+      pos.setXYZ(i * 2 + 1, w.x, w.y, w.z);
+    }
+    pos.needsUpdate = true;
+    this.lines.material.opacity = Math.min(1, k * 1.4);
+  }
+}
