@@ -4,121 +4,166 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Spacestar — Orbital Command</title>
-  <meta name="description" content="Command an orbital starbase, collect and customize starships, warp between sectors, open chests and complete quests. A realistic 3D browser game." />
+  <meta name="description" content="Command an orbital starbase, collect and design starships from fighters to colossal explorers, warp across the system, open chests and complete quests." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
   <canvas id="scene"></canvas>
+  <div class="vignette"></div>
 
-  <!-- Login / title -->
+  <!-- ============ Title / login ============ -->
   <div id="title" class="screen">
-    <div class="title-inner">
-      <div class="title-kicker">Unified Stellar Command</div>
-      <h1>SPACESTAR</h1>
-      <p class="title-sub">Build your starbase. Collect starships from tiny fighters to capital dreadnoughts. Warp across the system, open chests, complete quests and claim outposts.</p>
-      <form id="login-form" class="login" autocomplete="on" onsubmit="return false">
-        <input id="login-name" placeholder="Commander name" maxlength="20" autocomplete="username" />
-        <input id="login-pass" type="password" placeholder="Password" autocomplete="current-password" />
-        <div class="title-buttons">
+    <div class="title-wrap">
+      <div class="brand">
+        <div class="kicker">Unified Stellar Command</div>
+        <h1>SPACESTAR</h1>
+        <div class="tagline">Build your starbase. Design your fleet. Explore the stars.</div>
+        <ul class="feature-list">
+          <li><span data-icon="ship"></span>23 starships — 10 m fighters to 420 m explorers</li>
+          <li><span data-icon="design"></span>Full shipwright: hulls, nacelles, paint, names</li>
+          <li><span data-icon="warp"></span>Warp between five sectors</li>
+          <li><span data-icon="chests"></span>Chests, quests, outposts and raids</li>
+        </ul>
+      </div>
+      <form id="login-form" class="card login" autocomplete="on" onsubmit="return false">
+        <div class="card-title">Commander login</div>
+        <label class="field"><span>Commander name</span><input id="login-name" maxlength="20" autocomplete="username" /></label>
+        <label class="field"><span>Password</span><input id="login-pass" type="password" autocomplete="current-password" /></label>
+        <div class="btn-col">
           <button id="btn-login" class="btn primary" type="submit">Log in</button>
           <button id="btn-register" class="btn" type="button">Create account</button>
           <button id="btn-guest" class="btn ghost" type="button">Play as guest</button>
         </div>
         <div id="login-error" class="login-error"></div>
         <div id="account-list" class="account-list"></div>
-        <div class="login-note">Accounts and saves are stored on this device (IndexedDB).</div>
+        <div class="row-between small-note">
+          <span>Saved on this device</span>
+          <label>Graphics <select id="quality-select"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        </div>
+        <div id="loading" class="small-note">Initialising sensors…</div>
       </form>
-      <div class="quality-row">Graphics:
-        <select id="quality-select"><option value="low">Low (fastest)</option><option value="medium">Medium</option><option value="high">High</option></select>
-      </div>
-      <div id="loading" class="title-loading">Initialising sensors…</div>
     </div>
   </div>
 
-  <!-- Game over -->
+  <!-- ============ Station lost ============ -->
   <div id="gameover" class="screen" hidden>
-    <div class="title-inner">
-      <div class="title-kicker">Command lost</div>
-      <h1 class="small">STATION DESTROYED</h1>
-      <p class="title-sub" id="gameover-stats"></p>
-      <div class="title-buttons"><button id="btn-restart" class="btn primary">Rebuild the starbase</button></div>
+    <div class="card center-card">
+      <div class="kicker danger">Starbase overrun</div>
+      <h2>STATION LOST</h2>
+      <p id="gameover-stats"></p>
+      <button id="btn-restart" class="btn primary">Rebuild the starbase</button>
     </div>
   </div>
 
   <div id="hud" hidden>
-    <div id="topbar">
-      <div class="res"><span class="lbl">Credits</span><span id="r-credits" class="val">0</span></div>
-      <div class="res"><span class="lbl">Ore</span><span id="r-ore" class="val">0</span></div>
-      <div class="res"><span class="lbl">Crystals</span><span id="r-crystals" class="val crystal">0</span></div>
-      <div class="res"><span class="lbl">Power</span><span id="r-power" class="val">0</span></div>
-      <div class="res"><span class="lbl">Crew</span><span id="r-crew" class="val">0</span></div>
-      <div class="res wide"><span class="lbl">Station hull</span><div class="bar"><div id="b-hull" class="fill hull"></div></div></div>
-      <div class="res wide"><span class="lbl">Station shield</span><div class="bar"><div id="b-shield" class="fill shield"></div></div></div>
-      <div class="res"><span class="lbl" id="raid-lbl">Next raid</span><span id="r-raid" class="val">--</span></div>
-    </div>
+    <!-- Top status bar -->
+    <header id="topbar">
+      <div class="chip" title="Credits"><i data-icon="credits"></i><b id="r-credits">0</b></div>
+      <div class="chip" title="Ore"><i data-icon="ore"></i><b id="r-ore">0</b></div>
+      <div class="chip crystal" title="Crystals"><i data-icon="crystal"></i><b id="r-crystals">0</b></div>
+      <div class="sep"></div>
+      <div class="chip" title="Net power"><i data-icon="power"></i><b id="r-power">0</b></div>
+      <div class="chip" title="Crew needed / berths"><i data-icon="crew"></i><b id="r-crew">0</b></div>
+      <div class="sep"></div>
+      <div class="meter" title="Starbase hull"><i data-icon="hull"></i><div class="bar"><div id="b-hull" class="fill hull"></div></div></div>
+      <div class="meter" title="Starbase shield"><i data-icon="shield"></i><div class="bar"><div id="b-shield" class="fill shield"></div></div></div>
+      <div class="sep"></div>
+      <div class="chip raid" title="Raid timer"><i data-icon="raid"></i><span id="raid-lbl">Next raid</span><b id="r-raid">--</b></div>
+    </header>
     <div id="location-label"></div>
 
     <nav id="nav">
-      <button class="nav-btn" data-menu="hangar" title="Hangar (H)"><span>⛭</span>Hangar</button>
-      <button class="nav-btn" data-menu="shop" title="Shop (P)"><span>🛒</span>Shop</button>
-      <button class="nav-btn" data-menu="quests" title="Quests (K)"><span>✓</span>Quests<b class="badge" id="badge-quests" hidden></b></button>
-      <button class="nav-btn" data-menu="chests" title="Chests (I)"><span>▣</span>Chests<b class="badge" id="badge-chests" hidden></b></button>
-      <button class="nav-btn" data-menu="outposts" title="Outposts (O)"><span>⌂</span>Outposts<b class="badge" id="badge-outposts" hidden></b></button>
-      <button class="nav-btn" data-menu="map" title="Warp map (J)"><span>✺</span>Warp</button>
-      <button class="nav-btn" data-menu="settings" title="Settings"><span>⚙</span>Settings</button>
+      <button class="nav-btn" data-menu="hangar"><i data-icon="hangar"></i><span>Hangar</span><kbd>H</kbd></button>
+      <button class="nav-btn" data-menu="shop"><i data-icon="shop"></i><span>Shop</span><kbd>P</kbd></button>
+      <button class="nav-btn" data-menu="quests"><i data-icon="quests"></i><span>Quests</span><kbd>K</kbd><b class="badge" id="badge-quests" hidden></b></button>
+      <button class="nav-btn" data-menu="chests"><i data-icon="chests"></i><span>Chests</span><kbd>I</kbd><b class="badge" id="badge-chests" hidden></b></button>
+      <button class="nav-btn" data-menu="outposts"><i data-icon="outposts"></i><span>Outposts</span><kbd>O</kbd><b class="badge" id="badge-outposts" hidden></b></button>
+      <button class="nav-btn" data-menu="map"><i data-icon="warp"></i><span>Warp</span><kbd>J</kbd></button>
+      <button class="nav-btn" data-menu="settings"><i data-icon="settings"></i><span>Settings</span></button>
     </nav>
 
     <div id="quest-tracker"></div>
 
     <div id="modebar">
-      <button id="btn-launch" class="btn primary">Launch Starship (L)</button>
+      <button id="btn-launch" class="btn primary big"><i data-icon="launch"></i>Launch starship <kbd>L</kbd></button>
     </div>
 
-    <div id="basepanel">
-      <div class="panel" id="slot-panel">
-        <div class="panel-title" id="slot-title">Select a berth</div>
-        <div id="slot-body" class="panel-body"></div>
-      </div>
-    </div>
+    <aside id="basepanel" class="panel">
+      <div class="panel-title" id="slot-title">Select a berth</div>
+      <div id="slot-body" class="panel-body"></div>
+    </aside>
 
     <!-- Flight HUD -->
     <div id="flighthud" hidden>
-      <div id="crosshair"></div>
+      <div id="crosshair"><i></i><i></i><i></i><i></i></div>
       <div id="aimpoint" hidden></div>
       <div id="markers"></div>
-      <div id="flight-left" class="panel slim">
-        <div class="kv"><span id="f-shipname">Ship</span></div>
-        <div class="kv"><span>Speed</span><b id="f-speed">0</b><i>m/s</i></div>
-        <div class="kv"><span>Flight assist</span><b id="f-fa">ON</b></div>
-        <div class="kv"><span>Mouse steering</span><b id="f-ms">OFF</b></div>
-        <div class="kv"><span>Cargo</span><b id="f-cargo">0</b><i id="f-cargo-max">/ 60</i></div>
+
+      <div id="flight-left" class="panel">
+        <div id="f-shipname" class="ship-title">Ship</div>
+        <div class="gauge">
+          <svg viewBox="0 0 120 70"><path class="g-bg" d="M10 62 A50 50 0 0 1 110 62"/><path id="f-speed-arc" class="g-fg" d="M10 62 A50 50 0 0 1 110 62"/></svg>
+          <div class="g-val"><b id="f-speed">0</b><small>m/s</small></div>
+        </div>
         <div class="mini"><span>Hull</span><div class="bar"><div id="f-hull" class="fill hull"></div></div></div>
         <div class="mini"><span>Shields</span><div class="bar"><div id="f-shield" class="fill shield"></div></div></div>
         <div class="mini"><span>Beam heat</span><div class="bar"><div id="f-heat" class="fill heat"></div></div></div>
+        <div class="kv"><span>Cargo</span><b id="f-cargo">0</b><small id="f-cargo-max">/ 60</small></div>
         <div class="kv"><span>Torpedoes</span><b id="f-torps">0</b></div>
+        <div class="kv"><span>Flight assist</span><b id="f-fa">ON</b></div>
+        <div class="kv"><span>Mouse steer</span><b id="f-ms">OFF</b></div>
       </div>
-      <div id="flight-right" class="panel slim">
+
+      <div id="flight-right" class="panel">
         <canvas id="radar" width="200" height="200"></canvas>
         <div id="target-info">No target</div>
       </div>
+
       <div id="action-prompt" hidden></div>
       <div id="warp-status" hidden></div>
+
       <div id="actions">
-        <button class="act" id="act-fire" title="Space / left click">✦<small>Fire</small></button>
-        <button class="act" id="act-torp" title="T / right click">➹<small>Torpedo</small></button>
-        <button class="act" id="act-boost" title="Shift">»<small>Boost</small></button>
-        <button class="act" id="act-thrust" title="W">▲<small>Thrust</small></button>
-        <button class="act" id="act-brake" title="S">▼<small>Brake</small></button>
-        <button class="act warp" id="act-warp" title="J">✺<small>Warp</small></button>
-        <button class="act ctx" id="act-context" hidden>▣<small>Open</small></button>
-        <button class="act" id="act-dock" title="G">⌂<small>Dock</small></button>
+        <button class="act" id="act-fire"><i data-icon="fire"></i><small>Fire</small><kbd>Space</kbd></button>
+        <button class="act" id="act-torp"><i data-icon="torpedo"></i><small>Torpedo</small><kbd>T</kbd></button>
+        <button class="act" id="act-boost"><i data-icon="boost"></i><small>Boost</small><kbd>Shift</kbd></button>
+        <button class="act" id="act-thrust"><i data-icon="thrust"></i><small>Thrust</small><kbd>W</kbd></button>
+        <button class="act" id="act-brake"><i data-icon="brake"></i><small>Brake</small><kbd>S</kbd></button>
+        <button class="act warp" id="act-warp"><i data-icon="warp"></i><small>Warp</small><kbd>J</kbd></button>
+        <button class="act ctx" id="act-context" hidden></button>
+        <button class="act" id="act-dock"><i data-icon="dock"></i><small>Dock</small><kbd>G</kbd></button>
       </div>
       <div id="toggles">
-        <button class="btn small" id="tog-fa">Flight assist (Z)</button>
-        <button class="btn small" id="tog-ms">Mouse steer (M)</button>
+        <button class="btn small" id="tog-fa">Flight assist <kbd>Z</kbd></button>
+        <button class="btn small" id="tog-ms">Mouse steer <kbd>M</kbd></button>
       </div>
       <div id="stick" hidden><div id="stick-knob"></div></div>
+    </div>
+
+    <!-- Hangar / Shipwright (non-modal: the ship stays visible in 3D) -->
+    <div id="hangar-ui" hidden>
+      <aside class="panel hg-left">
+        <div class="panel-title"><span>Fleet</span><span id="hg-count"></span></div>
+        <div id="hg-fleet" class="hg-fleet"></div>
+      </aside>
+      <aside class="panel hg-right">
+        <div id="hg-head" class="hg-head"></div>
+        <div class="hg-tabs" id="hg-tabs">
+          <button data-hgtab="overview"><i data-icon="stats"></i>Overview</button>
+          <button data-hgtab="paint"><i data-icon="paint"></i>Paint</button>
+          <button data-hgtab="design"><i data-icon="design"></i>Shipwright</button>
+          <button data-hgtab="loadout"><i data-icon="loadout"></i>Loadout</button>
+          <button data-hgtab="identity"><i data-icon="identity"></i>Name</button>
+        </div>
+        <div id="hg-body" class="hg-body"></div>
+      </aside>
+      <div class="hg-bottom">
+        <div id="hg-banner"></div>
+        <div class="hg-actions">
+          <button class="btn" id="hg-close"><i data-icon="close"></i>Close <kbd>H</kbd></button>
+          <button class="btn primary" id="hg-fly"><i data-icon="ship"></i>Fly this ship</button>
+          <button class="btn primary" id="hg-launch"><i data-icon="launch"></i>Launch</button>
+        </div>
+      </div>
     </div>
 
     <div id="toasts"></div>
@@ -126,7 +171,7 @@
     <!-- Generic menu modal -->
     <div id="menu" class="screen dim" hidden>
       <div class="panel menu-panel">
-        <div class="menu-head"><div class="panel-title" id="menu-title">Menu</div><button class="btn small ghost" id="menu-close">✕</button></div>
+        <div class="menu-head"><div class="panel-title" id="menu-title">Menu</div><button class="icon-btn" id="menu-close" data-icon="close" title="Close (Esc)"></button></div>
         <div id="menu-body" class="menu-body"></div>
       </div>
     </div>
@@ -136,41 +181,44 @@
       <div class="panel loot-panel">
         <div class="panel-title" id="loot-title">Chest opened</div>
         <div id="loot-body" class="loot-grid"></div>
-        <div class="title-buttons" style="padding:14px"><button id="loot-close" class="btn primary">Collect</button></div>
+        <div class="center-row"><button id="loot-close" class="btn primary">Collect</button></div>
       </div>
     </div>
 
     <div id="help" class="screen dim" hidden>
       <div class="panel help-panel">
-        <div class="panel-title">Command Manual</div>
+        <div class="panel-title">Command manual</div>
         <div class="panel-body help-grid">
           <div>
             <h3>Flight controls</h3>
-            <ul>
-              <li><b>W / S</b> – thrust forward / brake &amp; reverse</li>
-              <li><b>A / D</b> or <b>← / →</b> – turn left / right</li>
-              <li><b>↑ / ↓</b> – nose up / down</li>
-              <li><b>Q / E</b> – roll · <b>R / F</b> – rise / sink</li>
-              <li><b>Shift</b> – boost · <b>Space</b> or left click – fire beam</li>
-              <li><b>T</b> or right click – torpedo · <b>J</b> – warp map</li>
-              <li><b>C</b> – open chest / build outpost nearby · <b>G</b> – dock</li>
-              <li><b>Z</b> – flight assist · <b>M</b> – mouse steering on/off</li>
-            </ul>
-            <p>All actions also have on-screen buttons. On touch screens, drag the left stick to steer.</p>
+            <table class="keys">
+              <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Thrust / brake &amp; reverse</td></tr>
+              <tr><td><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>Turn left / right</td></tr>
+              <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Nose up / down</td></tr>
+              <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Roll</td></tr>
+              <tr><td><kbd>R</kbd> <kbd>F</kbd></td><td>Rise / sink</td></tr>
+              <tr><td><kbd>Shift</kbd></td><td>Boost</td></tr>
+              <tr><td><kbd>Space</kbd> / left click</td><td>Fire beam (mines asteroids)</td></tr>
+              <tr><td><kbd>T</kbd> / right click</td><td>Torpedo</td></tr>
+              <tr><td><kbd>J</kbd></td><td>Warp map</td></tr>
+              <tr><td><kbd>C</kbd></td><td>Open chest / build outpost</td></tr>
+              <tr><td><kbd>G</kbd></td><td>Dock</td></tr>
+              <tr><td><kbd>Z</kbd> <kbd>M</kbd></td><td>Flight assist / mouse steering</td></tr>
+            </table>
           </div>
           <div>
             <h3>Commander's guide</h3>
             <ul>
-              <li><b>Starbase</b> – click a glowing berth to build modules. Build a <b>Shipyard</b> to fly bigger ships.</li>
-              <li><b>Hangar</b> – switch ships, paint them, and equip parts like engines, beams, shields and warp drives.</li>
-              <li><b>Shop</b> – search and buy ships and parts. Ships range from Common to Mythic rarity.</li>
-              <li><b>Chests</b> – find glowing chests in space or earn them from quests and bosses.</li>
-              <li><b>Outposts</b> – warp to an outpost site, fly to the green ring and build. Outposts produce resources even while you're offline.</li>
-              <li><b>Raids</b> – Vorr raiders attack your starbase on a timer.</li>
+              <li><b>Starbase</b> – click a glowing berth to build. A <b>Shipyard</b> unlocks bigger ships.</li>
+              <li><b>Hangar</b> – your fleet in 3D. Repaint, rename and redesign every ship in the <b>Shipwright</b>: hull, disc command section, warp nacelles, wings, engines, turrets, stripes and more.</li>
+              <li><b>Shop</b> – search ships and parts, Common to Mythic.</li>
+              <li><b>Chests</b> – float in space or drop from quests and bosses.</li>
+              <li><b>Outposts</b> – build at outpost sites; they produce while you're away.</li>
+              <li><b>Raids</b> – the Vorr attack your starbase on a timer.</li>
             </ul>
           </div>
         </div>
-        <div class="title-buttons" style="padding-bottom:6px"><button id="btn-help-close" class="btn primary">Close</button></div>
+        <div class="center-row"><button id="btn-help-close" class="btn primary">Close</button></div>
       </div>
     </div>
   </div>

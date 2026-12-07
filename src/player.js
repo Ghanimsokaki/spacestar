@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildShipModel } from './shipmodels.js';
+import { buildShipModel, disposeModel } from './shipmodels.js';
 import { Beam } from './fx.js';
 import { shipById } from './data.js';
 
@@ -50,10 +50,10 @@ export class Player {
   setShip(ship, stats) {
     if (this.model) {
       this.mesh.remove(this.model);
-      this.model.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      disposeModel(this.model);
     }
     const def = shipById(ship.id);
-    this.model = buildShipModel(def, ship.paint);
+    this.model = buildShipModel(def, ship.paint, {}, ship);
     this.mesh.add(this.model);
     this.length = def.length;
     this.stats = stats;

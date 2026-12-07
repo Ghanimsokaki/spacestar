@@ -1,3 +1,9 @@
+import '@fontsource/rajdhani/latin-500.css';
+import '@fontsource/rajdhani/latin-600.css';
+import '@fontsource/rajdhani/latin-700.css';
+import '@fontsource/orbitron/latin-600.css';
+import '@fontsource/orbitron/latin-700.css';
+import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './world.js';
@@ -8,6 +14,9 @@ import { Combat } from './combat.js';
 import { Sectors } from './sectors.js';
 import { UI, berthName, fmt } from './ui.js';
 import { Menus } from './menus.js';
+import { Hangar } from './hangar.js';
+import { injectIcons } from './icons.js';
+import { applyPaint } from './shipmodels.js';
 import * as audio from './audio.js';
 import * as db from './db.js';
 import {
@@ -32,6 +41,10 @@ const sectors = new Sectors(scene);
 const player = new Player(scene, fx);
 const combat = new Combat(scene, fx, sectors);
 const ui = new UI();
+
+// soft fill light from the camera: dock floodlights in the Hangar, faint fill in flight
+const fillLight = new THREE.DirectionalLight(0xdfe8ff, 0);
+scene.add(fillLight, fillLight.target);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 10, 0);
@@ -82,13 +95,13 @@ const game = {
   },
   contextAction() {
     const c = this.nearChest();
-    if (c) return { icon: '▣', short: 'Open', prompt: `<b style="color:${c.chest.rarity.color}">${c.chest.rarity.name} chest</b> in range — press <b>C</b> to open`, run: () => this.collectSpaceChest(c.chest) };
+    if (c) return { icon: 'open', short: 'Open', prompt: `<b style="color:${c.chest.rarity.color}">${c.chest.rarity.name} chest</b> in range — press <b>C</b> to open`, run: () => this.collectSpaceChest(c.chest) };
     for (const l of LOCATIONS) {
       if (l.outpost && !this.state.outposts[l.id] && this.atSite(l.id)) {
-        return { icon: '⌂', short: 'Build', prompt: `Outpost site — press <b>C</b> to build a ${OUTPOSTS[l.outpost].name}`, run: () => menus.open('outposts') };
+        return { icon: 'build', short: 'Build', prompt: `Outpost site — press <b>C</b> to build a ${OUTPOSTS[l.outpost].name}`, run: () => menus.open('outposts') };
       }
     }
-    if (this.canDock()) return { dock: true, icon: '⌂', short: 'Dock', prompt: 'Docking range — press <b>G</b> to dock, unload cargo and repair', run: () => this.dockShip() };
+    if (this.canDock()) return { dock: true, icon: 'dock', short: 'Dock', prompt: 'Docking range — press <b>G</b> to dock, unload cargo and repair', run: () => this.dockShip() };
     return null;
   },
   markerTargets() {
@@ -303,10 +316,42 @@ const game = {
   setPaint(uid, paint) {
     const ship = this.state.ships.find((x) => x.uid === uid);
     if (!ship || !this.isDocked()) return;
-    ship.paint = paint;
-    if (uid === this.state.activeShip) loadActiveShip();
+    ship.paint = { ...ship.paint, ...paint };
+    this.refreshModel(uid);
     save();
   },
+  setDesign(uid, patch) {
+    const ship = this.state.ships.find((x) => x.uid === uid);
+    if (!ship || !this.isDocked()) return;
+    ship.design = patch === null ? {} : { ...ship.design, ...patch };
+    this.refreshModel(uid);
+    save();
+  },
+  setIdentity(uid, patch) {
+    const ship = this.state.ships.find((x) => x.uid === uid);
+    if (!ship) return;
+    Object.assign(ship, patch);
+    this.refreshModel(uid);
+    save();
+  },
+  // live colour preview while dragging a colour picker
+  livePaint(ship) {
+    if (previewUid === ship.uid || (!previewUid && ship.uid === this.state.activeShip)) applyPaint(player.model, ship.paint);
+  },
+  // show a ship from the fleet at the dock (Hangar). null = back to the active ship.
+  previewShip(uid) {
+    if (!this.isDocked()) return;
+    const ship = uid && this.state.ships.find((x) => x.uid === uid);
+    previewUid = ship ? ship.uid : null;
+    if (ship) { player.setShip(ship, shipStats(ship)); player.parkAtDock(); }
+    else loadActiveShip();
+    hangarCam = false;
+  },
+  refreshModel(uid) {
+    if (previewUid === uid) { const ship = this.state.ships.find((x) => x.uid === uid); player.setShip(ship, shipStats(ship)); player.parkAtDock(); }
+    else if (uid === this.state.activeShip && this.isDocked()) loadActiveShip();
+  },
+  launch() { launch(); },
 
   // ---------------- outposts ----------------
   outpostsReady() {
@@ -427,6 +472,10 @@ const game = {
 const _v = new THREE.Vector3();
 const menus = new Menus(game);
 game.menus = menus;
+const hangar = new Hangar(game);
+game.hangar = hangar;
+let previewUid = null;
+injectIcons();
 combat.game = game;
 
 // ---------------- Input ----------------
@@ -447,6 +496,7 @@ addEventListener('keydown', (e) => {
     if (!$('loot').hidden) $('loot').hidden = true;
     else if (!$('help').hidden) toggleHelp();
     else if (menus.isOpen) menus.close();
+    else if (hangar.isOpen) hangar.close();
     else if (player.warp) player.cancelWarp(game);
     else if (game.mode === 'base') { station.select(-1); ui.renderBase(game, true); }
     return;
@@ -633,6 +683,8 @@ function setMode(mode) {
 function launch(silent = false) {
   if (!player.alive) { ui.toast('Starship still being rebuilt…', 'warn'); return; }
   menus.close();
+  if (hangar.isOpen) hangar.close();
+  if (previewUid) { previewUid = null; loadActiveShip(); }
   player.launch();
   camQuat.copy(player.quat);
   setMode('flight');
@@ -787,13 +839,13 @@ function updateCamera(dt) {
     camera.position.addScaledVector(_fwd.set(0, 0, 1).applyQuaternion(camera.quaternion), dt * 6);
   } else {
     // hangar: orbit your docked ship instead of the station
-    const focusShip = menus.current === 'hangar';
+    const focusShip = hangar.isOpen;
     if (focusShip !== hangarCam) {
       hangarCam = focusShip;
       if (focusShip) {
         const L = player.length;
         controls.target.copy(player.pos);
-        camera.position.copy(player.pos).add(_off.set(L * 1.0 + 10, L * 0.28 + 4, L * 1.0 + 10));
+        camera.position.copy(player.pos).add(_off.set(L * 0.85 + 7, L * 0.3 + 3, L * 0.85 + 7));
         controls.minDistance = L * 0.9 + 8;
         controls.autoRotate = true;
       } else {
@@ -805,6 +857,10 @@ function updateCamera(dt) {
     if (focusShip) controls.target.copy(player.pos);
     controls.update();
   }
+  const fillTarget = hangar.isOpen ? 1.6 : game.mode === 'flight' ? 0.35 : 0.15;
+  fillLight.intensity += (fillTarget - fillLight.intensity) * Math.min(1, dt * 4);
+  fillLight.position.copy(camera.position).add(_fwd.set(0, 40, 0));
+  fillLight.target.position.copy(game.mode === 'flight' || hangar.isOpen ? player.pos : controls.target);
   if (game.shake > 0) {
     camera.position.add(new THREE.Vector3().randomDirection().multiplyScalar(game.shake * 1.5));
     game.shake = Math.max(0, game.shake - dt * 2);

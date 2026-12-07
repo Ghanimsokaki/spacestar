@@ -1,5 +1,5 @@
 // Game state, economy rules and derived stats.
-import { SHIPS, shipById, partById, PART_SLOTS, PAINT_PRESETS, STORY, makeContract, OUTPOSTS, OUTPOST_STORAGE_HOURS, rarityIndex } from './data.js';
+import { SHIPS, shipById, partById, PART_SLOTS, PAINT_PRESETS, STORY, makeContract, OUTPOSTS, OUTPOST_STORAGE_HOURS, rarityIndex, randomRegistry } from './data.js';
 
 export const SAVE_VERSION = 2;
 export const SLOT_COUNT = 12;
@@ -29,8 +29,17 @@ export function moduleCost(type, level) {
 }
 
 export function makeShip(id, paintIndex = 0) {
-  const p = PAINT_PRESETS[paintIndex % PAINT_PRESETS.length];
-  return { uid: uid(), id, paint: { hull: p.hull, accent: p.accent, glow: p.glow }, loadout: Object.fromEntries(PART_SLOTS.map((s) => [s.id, null])) };
+  const def = shipById(id);
+  // explorer-line ships come in a light grey livery by default
+  const p = PAINT_PRESETS[def && def.design && def.design.command === 'disc' ? 8 : paintIndex % PAINT_PRESETS.length];
+  return {
+    uid: uid(), id,
+    name: def ? def.name : 'Starship',
+    registry: randomRegistry(),
+    paint: { hull: p.hull, accent: p.accent, trim: p.trim, glow: p.glow, finish: p.finish },
+    design: {},
+    loadout: Object.fromEntries(PART_SLOTS.map((s) => [s.id, null])),
+  };
 }
 
 export function newState() {
@@ -56,7 +65,7 @@ export function newState() {
     activeShip: starter.uid,
     parts: { 'shield-0': 1, 'cargo-0': 1 },
     chests: { common: 1 },
-    paints: [0, 1, 2],
+    paints: [0, 1, 2, 8],
     outposts: {},
     story: 0,
     storyProgress: 0,
@@ -76,7 +85,11 @@ export function migrate(s) {
   if (!out.ships.find((sh) => sh.uid === out.activeShip)) out.activeShip = out.ships[0].uid;
   for (const sh of out.ships) {
     sh.loadout = { ...Object.fromEntries(PART_SLOTS.map((p) => [p.id, null])), ...(sh.loadout || {}) };
-    sh.paint = sh.paint || { ...base.ships[0].paint };
+    sh.paint = { ...base.ships[0].paint, ...(sh.paint || {}) };
+    if (!sh.paint.trim) sh.paint.trim = '#6c737d';
+    sh.design = sh.design || {};
+    if (!sh.name) sh.name = shipById(sh.id).name;
+    if (!sh.registry) sh.registry = randomRegistry();
   }
   out.version = SAVE_VERSION;
   out.raidActive = false;

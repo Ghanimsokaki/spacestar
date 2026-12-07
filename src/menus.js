@@ -1,6 +1,7 @@
 import { SHIPS, PARTS, PART_SLOTS, RARITIES, rarityOf, rarityIndex, SIZE_NAMES, SIZE_SHIPYARD, PAINT_PRESETS, LOCATIONS, OUTPOSTS, OUTPOST_MAX_LEVEL, outpostUpgradeCost, partById, shipById, CHEST_TIERS } from './data.js';
 import { shipStats, canAfford, fmtCost, activeShip, outpostRate } from './state.js';
 import { setHTML, fmt } from './ui.js';
+import { icon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,10 +35,13 @@ export class Menus {
   get isOpen() { return !$('menu').hidden; }
 
   toggle(name) {
+    if (name === 'hangar') { this.close(); this.game.hangar.toggle(); return; }
     if (this.current === name && this.isOpen) this.close(); else this.open(name);
   }
 
   open(name) {
+    if (name === 'hangar') { this.close(); this.game.hangar.open(); return; }
+    if (this.game.hangar.isOpen) this.game.hangar.close();
     this.current = name;
     $('menu').hidden = false;
     $('menu-title').textContent = TITLES[name];
@@ -236,7 +240,7 @@ export class Menus {
       const n = state.chests[t] || 0;
       const r = rarityOf(t);
       return `<div class="card chest-card" style="--rc:${r.color}">
-        <div class="rar">${r.name} chest</div><div class="chest-icon"></div>
+        <div class="rar">${r.name} chest</div><div class="chest-icon">${icon('chests')}</div>
         <h4>×${n}</h4>
         <div class="btn-row" style="justify-content:center"><button class="btn small primary" data-openchest="${t}" ${n ? '' : 'disabled'}>Open</button></div></div>`;
     }).join('');

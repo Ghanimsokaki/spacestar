@@ -13,6 +13,7 @@ const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 const SHIELD_CENTER = new THREE.Vector3(0, 10, 0);
+const DOCK_CLEAR = new THREE.Vector3(290, -50, 290);
 
 const RAIDER_KINDS = {
   raider: { name: 'Vorr Raider', hp: 55, dmg: 6, speed: 115, fire: 1.1, bounty: 40, radius: 8 },
@@ -100,6 +101,7 @@ export class Combat {
             const ang = arcStart + (rand() - 0.5) * arc;
             const dist = inner + rand() * (outer - inner);
             m.position.set(Math.cos(ang) * dist, (rand() - 0.5) * thick, Math.sin(ang) * dist).add(center);
+            if (loc === 'home' && m.position.distanceTo(DOCK_CLEAR) < 480) m.position.setLength(m.position.length() + 520);
           },
         };
         a.ore = a.maxOre;

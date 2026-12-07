@@ -70,6 +70,22 @@ export const SHIPS = [
   S({ id: 'eclipse', name: 'Eclipse', cls: 'Dreadnought', size: 'XL', rarity: 'mythic', length: 340, price: { credits: 950000, crystals: 2000 },
     stats: { hull: 9000, shield: 6000, thrust: 13, speed: 80, turn: 0.2, cargo: 1600, guns: 10, torps: 60 },
     design: { hull: 'needle', engines: 8, wings: 'delta', turrets: 14, fins: 2, tower: true, pods: true } }),
+  // --- Explorer line: disc command sections and warp nacelles on pylons (original designs)
+  S({ id: 'wayfarer', name: 'Wayfarer', cls: 'Explorer Scout', size: 'M', rarity: 'rare', length: 62, price: { credits: 32000 },
+    stats: { hull: 620, shield: 620, thrust: 44, speed: 150, turn: 0.8, cargo: 260, guns: 2, torps: 10, warp: 1.4 },
+    design: { hull: 'explorer', command: 'disc', nacelles: 2, nacelleMount: 'level', engines: 1, wings: 'none', turrets: 1, fins: 0 } }),
+  S({ id: 'vanguard', name: 'Vanguard', cls: 'Escort Cruiser', size: 'L', rarity: 'epic', length: 140, price: { credits: 92000, crystals: 150 },
+    stats: { hull: 1850, shield: 1450, thrust: 30, speed: 122, turn: 0.46, cargo: 420, guns: 5, torps: 26, warp: 1.35 },
+    design: { hull: 'explorer', command: 'disc', nacelles: 2, nacelleMount: 'level', nacelleSize: 0.8, engines: 2, wings: 'stub', turrets: 4, fins: 0 } }),
+  S({ id: 'horizon', name: 'Horizon', cls: 'Science Vessel', size: 'L', rarity: 'epic', length: 175, price: { credits: 86000, crystals: 140 },
+    stats: { hull: 1500, shield: 1850, thrust: 27, speed: 116, turn: 0.4, cargo: 620, guns: 4, torps: 16, warp: 1.5, mining: 1.5 },
+    design: { hull: 'needle', command: 'disc', nacelles: 2, nacelleMount: 'below', engines: 2, wings: 'none', turrets: 2, fins: 1, pods: true } }),
+  S({ id: 'odyssey', name: 'Odyssey', cls: 'Explorer Cruiser', size: 'XL', rarity: 'legendary', length: 290, price: { credits: 390000, crystals: 720 },
+    stats: { hull: 5200, shield: 4400, thrust: 18, speed: 96, turn: 0.26, cargo: 1250, guns: 8, torps: 42, warp: 1.65 },
+    design: { hull: 'explorer', command: 'disc', nacelles: 2, nacelleMount: 'above', engines: 2, wings: 'none', turrets: 8, fins: 0 } }),
+  S({ id: 'paragon', name: 'Paragon', cls: 'Heavy Explorer', size: 'XL', rarity: 'mythic', length: 420, price: { credits: 1250000, crystals: 2600 },
+    stats: { hull: 9800, shield: 8200, thrust: 12, speed: 84, turn: 0.18, cargo: 2100, guns: 10, torps: 64, warp: 1.85 },
+    design: { hull: 'explorer', command: 'disc', nacelles: 4, nacelleMount: 'level', engines: 4, wings: 'none', turrets: 14, fins: 0, pods: true } }),
 ];
 export const shipById = (id) => SHIPS.find((s) => s.id === id);
 export const SIZE_NAMES = { S: 'Small', M: 'Medium', L: 'Large', XL: 'Capital' };
@@ -77,15 +93,52 @@ export const SIZE_NAMES = { S: 'Small', M: 'Medium', L: 'Large', XL: 'Capital' }
 export const SIZE_SHIPYARD = { S: 0, M: 1, L: 2, XL: 3 };
 
 export const PAINT_PRESETS = [
-  { name: 'Fleet White', hull: '#e8ecf2', accent: '#2d6fb5', glow: '#7fc6ff' },
-  { name: 'Gunmetal', hull: '#6c737d', accent: '#d9a441', glow: '#ffb35c' },
-  { name: 'Crimson', hull: '#8f2330', accent: '#e8e2d6', glow: '#ff6a4d' },
-  { name: 'Midnight', hull: '#1f2633', accent: '#5fd3c8', glow: '#5fffe0' },
-  { name: 'Desert', hull: '#c9b48a', accent: '#5a4632', glow: '#ffd27a' },
-  { name: 'Forest', hull: '#3d5a3f', accent: '#c7c9b2', glow: '#9dff8a' },
-  { name: 'Royal', hull: '#3a2f6b', accent: '#e6c25a', glow: '#c48bff' },
-  { name: 'Hazard', hull: '#e0b520', accent: '#1d1d1d', glow: '#ffffff' },
+  { name: 'Fleet White', hull: '#e8ecf2', accent: '#2d6fb5', trim: '#9aa3ae', glow: '#7fc6ff', finish: 'satin' },
+  { name: 'Gunmetal', hull: '#6c737d', accent: '#d9a441', trim: '#3b4048', glow: '#ffb35c', finish: 'metal' },
+  { name: 'Crimson', hull: '#8f2330', accent: '#e8e2d6', trim: '#3a1d22', glow: '#ff6a4d', finish: 'gloss' },
+  { name: 'Midnight', hull: '#1f2633', accent: '#5fd3c8', trim: '#11151c', glow: '#5fffe0', finish: 'satin' },
+  { name: 'Desert', hull: '#c9b48a', accent: '#5a4632', trim: '#8a7556', glow: '#ffd27a', finish: 'matte' },
+  { name: 'Forest', hull: '#3d5a3f', accent: '#c7c9b2', trim: '#243426', glow: '#9dff8a', finish: 'matte' },
+  { name: 'Royal', hull: '#3a2f6b', accent: '#e6c25a', trim: '#221b40', glow: '#c48bff', finish: 'gloss' },
+  { name: 'Hazard', hull: '#e0b520', accent: '#1d1d1d', trim: '#4a4a4a', glow: '#ffffff', finish: 'satin' },
+  { name: 'Explorer Grey', hull: '#b8bec6', accent: '#7c8a9c', trim: '#6c737d', glow: '#6fb8ff', finish: 'satin' },
+  { name: 'Chrome', hull: '#d6dbe0', accent: '#8fd3ff', trim: '#aab2bb', glow: '#a6e1ff', finish: 'metal' },
 ];
+
+export const FINISHES = {
+  matte: { name: 'Matte', roughness: 0.85, metalness: 0.1 },
+  satin: { name: 'Satin', roughness: 0.5, metalness: 0.38 },
+  gloss: { name: 'Gloss', roughness: 0.2, metalness: 0.22 },
+  metal: { name: 'Polished metal', roughness: 0.32, metalness: 0.68 },
+};
+
+// ---------------------------------------------------------------- Shipwright (cosmetic design options)
+export const HULL_STYLES = {
+  dart: 'Dart', needle: 'Needle', wedge: 'Wedge', arrow: 'Arrowhead', brick: 'Heavy block', carrier: 'Flat deck', shuttle: 'Shuttle', explorer: 'Explorer secondary hull',
+};
+export const COMMAND_STYLES = { canopy: 'Cockpit canopy', tower: 'Bridge tower', disc: 'Disc command section', none: 'None' };
+export const WING_STYLES = { none: 'None', stub: 'Stub', swept: 'Swept', delta: 'Delta', forward: 'Forward-swept', x: 'X-wing' };
+export const NACELLE_MOUNTS = { level: 'Level', above: 'Raised', below: 'Lowered' };
+export const SIZE_LIMITS = {
+  S: { engines: 3, turrets: 2, nacelles: 2 },
+  M: { engines: 4, turrets: 4, nacelles: 4 },
+  L: { engines: 6, turrets: 8, nacelles: 4 },
+  XL: { engines: 8, turrets: 16, nacelles: 4 },
+};
+export function resolveDesign(def, custom = {}) {
+  const base = def.design || {};
+  return {
+    hull: 'arrow', wings: 'none', engines: 2, turrets: 0, fins: 0, pods: false,
+    command: base.tower ? 'tower' : 'canopy',
+    nacelles: 0, nacelleMount: 'level', nacelleSize: 1, stripes: false, detail: 1, windows: true,
+    ...base,
+    ...custom,
+  };
+}
+export function randomRegistry() {
+  const letters = 'ABCDEFGHJKLMNPRSTVXZ';
+  return letters[Math.floor(Math.random() * letters.length)] + letters[Math.floor(Math.random() * letters.length)] + '-' + String(Math.floor(Math.random() * 9000) + 1000);
+}
 
 // ---------------------------------------------------------------- Parts
 export const PART_SLOTS = [

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MODULES, MAX_LEVEL, moduleCost, canAfford, fmtCost, stationStats, STATION_HULL_MAX } from './state.js';
 import { LOCATIONS, rarityOf } from './data.js';
+import { icon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3();
@@ -69,6 +70,9 @@ export class UI {
     const loc = LOCATIONS.find((l) => l.id === game.currentLocation()) || LOCATIONS[0];
     $('location-label').textContent = game.player.warping ? 'In warp' : loc.name;
 
+    // highlight the open screen in the nav
+    const openName = game.hangar.isOpen ? 'hangar' : game.menus.isOpen ? game.menus.current : null;
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('on', b.dataset.menu === openName));
     // badges
     const q = game.claimableQuests();
     $('badge-quests').hidden = !q; $('badge-quests').textContent = q;
@@ -148,7 +152,12 @@ export class UI {
     const s = game.shipStats;
     $('f-shipname').textContent = `${s.def.name} · ${s.def.cls}`;
     $('f-shipname').style.color = rarityOf(s.def.rarity).color;
-    $('f-speed').textContent = Math.round(player.vel.length());
+    const spd = player.vel.length();
+    $('f-speed').textContent = Math.round(spd);
+    const k = Math.min(1, spd / (s.maxSpeed * 1.8));
+    const arc = $('f-speed-arc');
+    arc.style.strokeDashoffset = String(157 * (1 - k));
+    arc.style.stroke = spd > s.maxSpeed * 1.02 ? '#ffb347' : '';
     const fa = $('f-fa');
     fa.textContent = player.flightAssist ? 'ON' : 'OFF';
     fa.style.color = player.flightAssist ? '#6fe3a2' : '#ffb454';
@@ -177,7 +186,7 @@ export class UI {
     const ab = $('act-context');
     const prompt = $('action-prompt');
     if (ctx) {
-      ab.hidden = !!ctx.dock; ab.innerHTML = `${ctx.icon}<small>${ctx.short}</small>`;
+      ab.hidden = !!ctx.dock; const h = `${icon(ctx.icon)}<small>${ctx.short}</small><kbd>C</kbd>`; if (ab._h !== h) { ab._h = h; ab.innerHTML = h; }
       prompt.hidden = false; prompt.innerHTML = ctx.prompt;
     } else { ab.hidden = true; prompt.hidden = true; }
 
