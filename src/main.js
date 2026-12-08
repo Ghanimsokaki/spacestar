@@ -6,7 +6,8 @@ import '@fontsource/orbitron/latin-700.css';
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createWorld } from './world.js';
+import { createWorld, PLANET_POS, PLANET_RADIUS } from './world.js';
+import { Surface, ORBIT_ALTITUDE, ZONE_RADIUS } from './surface.js';
 import { FX, WarpFx } from './fx.js';
 import { Station } from './station.js';
 import { Player, dockPoint } from './player.js';
@@ -75,6 +76,7 @@ const game = {
   isDocked() { return this.mode === 'base'; },
   currentLocation() {
     if (this.mode !== 'flight') return 'home';
+    if (this.onPlanet) return 'surface';
     let best = 'deep', bd = 9000;
     for (const l of LOCATIONS) {
       const d = player.pos.distanceTo(_v.set(...l.pos));
@@ -83,7 +85,7 @@ const game = {
     return best;
   },
   canDock() {
-    return this.mode === 'flight' && player.alive && !player.warp && player.pos.distanceTo(dockPoint(player.length, _v)) < 260 + player.length && player.vel.length() < 70;
+    return this.mode === 'flight' && !this.onPlanet && player.alive && !player.warp && player.pos.distanceTo(dockPoint(player.length, _v)) < 260 + player.length && player.vel.length() < 70;
   },
   atSite(locId) {
     if (this.mode !== 'flight' || !sectors.markers[locId]) return false;
@@ -91,10 +93,20 @@ const game = {
   },
   nearChest() {
     if (this.mode !== 'flight' || !player.alive || player.warp) return null;
+    if (this.onPlanet) return surface.nearestChest(player.pos, 60 + this.shipStats.radius);
     return sectors.nearestChest(player.pos, 45 + this.shipStats.radius);
+  },
+  nearAtmosphere() {
+    return this.mode === 'flight' && !this.onPlanet && !this.entering && !player.warp && player.alive && player.pos.distanceTo(PLANET_POS) < PLANET_RADIUS * 1.07;
   },
   contextAction() {
     const c = this.nearChest();
+    if (this.onPlanet) {
+      if (c) return { icon: 'open', short: 'Open', prompt: `<b style="color:${c.chest.rarity.color}">${c.chest.rarity.name} supply chest</b> — press <b>C</b> to open`, run: () => this.collectSpaceChest(c.chest) };
+      if (player.pos.y > 2500) return { icon: 'launch', short: 'Orbit', prompt: `Altitude ${(player.pos.y / 1000).toFixed(1)} km — climb above 7 km or press <b>C</b> to return to orbit`, run: () => this.leaveSurface() };
+      return null;
+    }
+    if (this.nearAtmosphere()) return { icon: 'warp', short: 'Land', prompt: 'Upper atmosphere of Kepler-442 b — press <b>C</b> to begin atmospheric entry', run: () => this.beginEntry() };
     if (c) return { icon: 'open', short: 'Open', prompt: `<b style="color:${c.chest.rarity.color}">${c.chest.rarity.name} chest</b> in range — press <b>C</b> to open`, run: () => this.collectSpaceChest(c.chest) };
     for (const l of LOCATIONS) {
       if (l.outpost && !this.state.outposts[l.id] && this.atSite(l.id)) {
@@ -105,6 +117,7 @@ const game = {
     return null;
   },
   markerTargets() {
+    if (this.onPlanet) return surface.markerTargets();
     const out = [];
     const here = this.currentLocation();
     for (const l of LOCATIONS) {
@@ -199,7 +212,7 @@ const game = {
     audio.sfx('chest');
   },
   collectSpaceChest(c) {
-    sectors.takeChest(c);
+    if (this.onPlanet) surface.takeChest(c); else sectors.takeChest(c);
     this.showLoot(c.tier, this.applyLoot(rollChest(c.tier)));
   },
   openChest(tier) {
@@ -408,6 +421,7 @@ const game = {
     const l = LOCATIONS.find((x) => x.id === locId);
     if (!l) return;
     if (!player.alive) { ui.toast('Your ship is still being rebuilt.', 'warn'); return; }
+    if (this.onPlanet || this.entering) { ui.toast('Climb back to orbit before engaging the warp drive.', 'warn'); audio.sfx('error'); return; }
     if (this.mode === 'base') launch(true);
     const center = new THREE.Vector3(...l.pos);
     const approach = new THREE.Vector3().subVectors(player.pos, center);
@@ -418,13 +432,86 @@ const game = {
   },
   onWarpArrive(w) {
     this.state.location = w.locId;
+    audio.setMood(w.locId === 'planet' ? 'planet' : w.locId);
     ui.toast(`Arrived at ${w.name}.`, 'good');
     this.emit('warp', 1, { target: w.locId });
     camQuat.copy(player.quat);
   },
 
+  // ---------------- planet ----------------
+  beginEntry() {
+    if (this.entering || this.onPlanet) return;
+    this.entering = { t: 0 };
+    audio.sfx('entry');
+    warpFx.setTint(1.6, 0.7, 0.25);
+    ui.toast('Atmospheric entry — hold on!', 'warn');
+  },
+  enterSurface() {
+    surface.build();
+    composer.passes[0].scene = surface.scene;
+    surface.scene.add(player.mesh);
+    player.beams.forEach((b) => surface.scene.add(b.group));
+    surface.scene.add(entryGlow);
+    fx.scene = surface.scene;
+    const sp = surface.spawnPoint();
+    player.pos.copy(sp.pos);
+    player.mesh.lookAt(_v.copy(player.pos).multiplyScalar(2).sub(sp.look));
+    player.vel.copy(player.forward(_v)).multiplyScalar(110);
+    player.onPlanet = true; player.landed = false;
+    this.onPlanet = true;
+    this.entering = null;
+    warpFx.set(0);
+    camQuat.copy(player.quat);
+    audio.setMood('planet');
+    ui.toast('Welcome to Kepler-442 b. Landing pads are marked in green.', 'good');
+    this.emit('warp', 1, { target: 'surface' });
+  },
+  exitSurfaceScene() {
+    composer.passes[0].scene = scene;
+    scene.add(player.mesh);
+    player.beams.forEach((b) => scene.add(b.group));
+    scene.add(entryGlow);
+    fx.scene = scene;
+    player.onPlanet = false; player.landed = false;
+    this.onPlanet = false;
+    audio.setWind(0);
+  },
+  leaveSurface() {
+    if (!this.onPlanet) return;
+    this.exitSurfaceScene();
+    // come out above the planet on the side facing the starbase, nose away from the planet
+    const n = _v.copy(PLANET_POS).negate().normalize();
+    player.pos.copy(PLANET_POS).addScaledVector(n, PLANET_RADIUS * 1.09);
+    player.mesh.lookAt(player.pos.clone().sub(n));
+    player.vel.copy(n).multiplyScalar(90);
+    camQuat.copy(player.quat);
+    audio.setMood('planet');
+    ui.toast('Back in orbit. Warp or fly home when ready.', 'good');
+  },
+  onTouchdown() {
+    audio.sfx('touchdown');
+    const pad = surface.padAt(player.pos);
+    if (pad) this.padService(pad);
+    else ui.toast('Touchdown. Throttle up to lift off.', '');
+  },
+  padService(pad) {
+    const ore = Math.floor(player.cargo), cr = Math.floor(player.cargoCrystals);
+    this.state.ore += ore; this.state.crystals += cr;
+    player.cargo = 0; player.cargoCrystals = 0;
+    player.refit(this.shipStats);
+    ui.toast(`Landed at ${pad.name}. ${ore || cr ? `Shipped ${ore} ore${cr ? ` and ${cr} crystals` : ''} to orbit. ` : ''}Repaired and rearmed.`, 'good');
+    this.emit('land', 1);
+    save();
+  },
+
   // ---------------- station ----------------
   dockShip(force = false) {
+    if (force && this.onPlanet) this.exitSurfaceScene();
+    if (!force && this.onPlanet) {
+      const pad = player.landed && surface.padAt(player.pos);
+      if (pad) this.padService(pad); else { ui.toast('Land on a pad to unload and repair. To dock at the starbase, return to orbit first.', 'warn'); audio.sfx('error'); }
+      return;
+    }
     if (!force && !this.canDock()) {
       if (this.mode === 'flight') { ui.toast('Fly to the green Dock marker beside the starbase (slower than 70 m/s) to dock.', 'warn'); audio.sfx('error'); }
       return;
@@ -470,6 +557,16 @@ const game = {
   toggleHelp() { toggleHelp(); },
 };
 const _v = new THREE.Vector3();
+const surface = new Surface(renderer, quality);
+game.surface = surface;
+game.onPlanet = false;
+game.entering = null;
+// heat glow in front of the ship during atmospheric entry
+const entryGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: fx.glowTex, color: new THREE.Color(3, 1.3, 0.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+scene.add(entryGlow);
+const flashEl = document.createElement('div');
+flashEl.id = 'entry-flash';
+document.body.appendChild(flashEl);
 const menus = new Menus(game);
 game.menus = menus;
 const hangar = new Hangar(game);
@@ -580,7 +677,13 @@ function toggleMouseSteer() {
 
 // touch joystick
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-if (isTouch) $('stick').hidden = false;
+if (isTouch) { $('stick').hidden = false; document.body.classList.add('touch'); }
+$('rotate-ok').addEventListener('click', () => document.body.classList.add('rotate-ok'));
+// fullscreen + landscape lock where the browser allows it (needs a tap, so it's called from button handlers)
+game.goFullscreen = () => {
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+};
 {
   const stick = $('stick'), knob = $('stick-knob');
   let id = null;
@@ -802,6 +905,36 @@ function simulate(dt) {
   input.torp = false;
   combat.update(dt, game);
 
+  // ---- atmosphere & planet surface ----
+  if (!game.onPlanet && !game.entering && game.mode === 'flight' && player.alive && player.pos.distanceTo(PLANET_POS) < PLANET_RADIUS * 1.02) game.beginEntry();
+  if (game.entering) {
+    const e = game.entering;
+    e.t += dt;
+    const k = Math.min(1, e.t / 2.5);
+    entryGlow.position.copy(player.nosePoint(_v)).addScaledVector(player.forward(_fwd), player.length * 0.3);
+    entryGlow.scale.setScalar(player.length * (1.6 + Math.random() * 0.4) + 10);
+    entryGlow.material.opacity = k * (0.8 + Math.random() * 0.2);
+    warpFx.set(k * 0.7, player.forward(_fwd));
+    game.shake = Math.max(game.shake, k * 0.35);
+    audio.setWind(k);
+    flashEl.style.opacity = String(Math.max(0, (e.t - 3) / 1.1));
+    if (e.t >= 4.2) { entryGlow.material.opacity = 0; game.enterSurface(); }
+  } else if (flashEl.style.opacity !== '0') {
+    flashEl.style.opacity = String(Math.max(0, (parseFloat(flashEl.style.opacity) || 0) - dt * 1.4));
+    entryGlow.material.opacity = 0;
+  }
+  if (game.onPlanet) {
+    surface.update(dt, player.pos);
+    const spd = player.vel.length();
+    audio.setWind(0.18 + Math.min(0.8, spd / 250));
+    if (player.pos.y > ORBIT_ALTITUDE) game.leaveSurface();
+    const r = Math.hypot(player.pos.x, player.pos.z);
+    if (r > ZONE_RADIUS) {
+      player.vel.x -= (player.pos.x / r) * 40 * dt; player.vel.z -= (player.pos.z / r) * 40 * dt;
+      if (!game._zoneWarnT || game.time - game._zoneWarnT > 8) { game._zoneWarnT = game.time; ui.toast('Leaving the survey zone — turn back, or climb above 7 km to reach orbit.', 'warn'); }
+    }
+  }
+
   slowT -= dt;
   if (slowT <= 0) {
     slowT = 2;
@@ -810,14 +943,18 @@ function simulate(dt) {
     const here = game.currentLocation();
     const loc = LOCATIONS.find((l) => l.id === here);
     for (const k of Object.keys(game.patrolCd)) game.patrolCd[k] -= 2;
-    if (game.mode === 'flight' && loc && loc.danger >= 2 && !player.warp && combat.raidersAt(here) === 0 && (game.patrolCd[here] || 0) <= 0) {
+    if (game.mode === 'flight' && !game.onPlanet && loc && loc.danger >= 2 && !player.warp && combat.raidersAt(here) === 0 && (game.patrolCd[here] || 0) <= 0) {
       const n = combat.spawnPatrol(here, Math.max(1, s.wave));
       game.patrolCd[here] = 150;
       ui.toast(`Warning: ${n} Vorr ships detected near ${loc.name}!`, 'bad');
       audio.sfx('alert', 0.5);
     }
     // patrols you leave behind go back to their nest
-    combat.clearRaiders((r) => !r.raid && r.mesh.position.distanceTo(player.pos) > 15000);
+    if (!game.onPlanet) combat.clearRaiders((r) => !r.raid && r.mesh.position.distanceTo(player.pos) > 15000);
+    // music follows where you are and whether you're fighting
+    const moodName = game.onPlanet || game.entering ? 'planet' : game.mode === 'base' ? 'home' : here === 'deep' ? null : here;
+    if (moodName) audio.setMood(moodName);
+    audio.setRaid(s.raidActive || (!game.onPlanet && combat.raiders.some((r) => r.mesh.position.distanceTo(player.pos) < 1800)));
   }
 }
 
@@ -835,6 +972,8 @@ function updateCamera(dt) {
     const speedK = player.warping ? 1 : Math.min(1, player.vel.length() / 300);
     const fov = 62 + speedK * (player.warping ? 30 : 12);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+    // never let the chase camera dip under the ground or the sea
+    if (game.onPlanet) { const g = surface.groundAt(camera.position.x, camera.position.z) + 3; if (camera.position.y < g) camera.position.y = g; }
   } else if (game.mode === 'flight' && !player.alive) {
     camera.position.addScaledVector(_fwd.set(0, 0, 1).applyQuaternion(camera.quaternion), dt * 6);
   } else {
@@ -954,7 +1093,11 @@ async function startPlaying(fresh) {
 }
 
 async function enter(account) {
+  if (isTouch) game.goFullscreen();
+  document.body.classList.add('playing');
   audio.initAudio();
+  audio.setListener(camera);
+  audio.startMusic();
   game.account = account;
   let data = null;
   try { data = await db.loadSave(account.username); } catch (err) { console.warn(err); }
@@ -985,6 +1128,9 @@ $('btn-guest').addEventListener('click', async () => {
   try { await enter(await db.guest()); } catch (err) { showLoginError(err); }
 });
 $('quality-select').addEventListener('change', (e) => game.setQuality(e.target.value));
+
+// the title music starts on the first tap or click (browsers block sound before that)
+addEventListener('pointerdown', () => { audio.initAudio(); audio.setListener(camera); audio.startMusic(); }, { once: true });
 
 async function boot() {
   refreshStats();

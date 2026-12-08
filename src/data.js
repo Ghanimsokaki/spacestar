@@ -198,6 +198,7 @@ export const partById = (id) => PARTS.find((p) => p.id === id);
 // ---------------------------------------------------------------- Locations
 export const LOCATIONS = [
   { id: 'home', name: 'Kepler-442 Starbase', desc: 'Your home starbase and the Crimson asteroid belt.', pos: [0, 0, 0], danger: 1, arrive: [0, -40, 650] },
+  { id: 'planet', name: 'Kepler-442 b Orbit', desc: 'Low orbit over the blue world. Dive into the atmosphere to land on its surface.', pos: [-4215, -3485, -7306], danger: 1 },
   { id: 'ice', name: 'Helix Ice Field', desc: 'Frozen comet fragments rich in rare crystals.', pos: [32000, 3000, 14000], danger: 2, outpost: 'extractor' },
   { id: 'moon', name: 'Tessa Moon Orbit', desc: 'A grey moon with ore-rich regolith. Good for a mining colony.', pos: [24600, 6400, -36400], danger: 1, outpost: 'colony' },
   { id: 'wrecks', name: 'Derelict Graveyard', desc: 'Hulks of a forgotten battle. Salvage chests — and raider scavengers.', pos: [-28000, 5000, 26000], danger: 3, outpost: 'salvage' },
@@ -285,6 +286,7 @@ export const STORY = [
   { id: 's12', title: 'Hold the Line', text: 'Survive raid wave 5 at your starbase.', type: 'wave', count: 5, reward: { chest: 'epic', crystals: 40 } },
   { id: 's13', title: 'Into the Veil', text: 'Warp to the Veil Nebula Rim.', type: 'warp', target: 'veil', count: 1, reward: { chest: 'legendary' } },
   { id: 's14', title: 'Capital Commander', text: 'Own a Large or Capital class ship.', type: 'bigship', count: 1, reward: { chest: 'legendary', crystals: 100 } },
+  { id: 's15', title: 'Planetfall', text: 'Enter the atmosphere of Kepler-442 b and touch down on a landing pad.', type: 'land', count: 1, reward: { chest: 'epic', credits: 4000 } },
 ];
 
 export function makeContract(level, rand = Math.random) {
@@ -294,6 +296,7 @@ export function makeContract(level, rand = Math.random) {
     () => { const n = 2 + Math.floor(rand() * 4 + L * 0.5); return { type: 'kill', count: n, title: 'Bounty Hunt', text: `Destroy ${n} Vorr ships.`, reward: { credits: n * 160, chest: rand() < 0.4 ? 'rare' : undefined } }; },
     () => { const n = 2 + Math.floor(rand() * 3); return { type: 'chest', count: n, title: 'Salvage Run', text: `Open ${n} chests.`, reward: { credits: n * 300, crystals: n * 2 } }; },
     () => { const n = Math.round(8 + rand() * 20); return { type: 'crystals', count: n, title: 'Crystal Order', text: `Mine ${n} crystals.`, reward: { credits: n * 120 } }; },
+    () => ({ type: 'land', count: 1, title: 'Surface Survey', text: 'Land on a pad on Kepler-442 b.', reward: { credits: 1500, crystals: 8 } }),
     () => { const locs = ['ice', 'moon', 'wrecks', 'veil']; const t = locs[Math.floor(rand() * locs.length)]; const l = LOCATIONS.find((x) => x.id === t); return { type: 'warp', target: t, count: 1, title: 'Courier Run', text: `Warp to ${l.name}.`, reward: { credits: 600 + l.danger * 400 } }; },
   ];
   const c = kinds[Math.floor(rand() * kinds.length)]();

@@ -18,7 +18,7 @@ const CHEST_COLORS = {
   mythic: new THREE.Color(3.4, 0.4, 0.8),
 };
 
-function chestModel(tier) {
+export function chestModel(tier) {
   const M = materials();
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 4), M.dark); body.castShadow = true; g.add(body);

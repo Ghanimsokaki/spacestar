@@ -212,7 +212,7 @@ export class Combat {
     r.lastHit = game.time;
     if (r.hp <= 0) {
       this.fx.explosion(r.mesh.position.clone(), r.radius / 6);
-      game.audio.sfx(r.kind === 'warden' ? 'bigexplosion' : 'explosion');
+      game.audio.sfxAt(r.kind === 'warden' ? 'bigexplosion' : 'explosion', r.mesh.position, 1.2);
       this.scene.remove(r.mesh);
       this.raiders.splice(this.raiders.indexOf(r), 1);
       game.state.credits += r.bounty;
@@ -357,7 +357,7 @@ export class Combat {
       if (f.visible) f.meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
     }
 
-    const playerFlying = player.alive && !player.docked && !player.warping;
+    const playerFlying = player.alive && !player.docked && !player.warping && !player.onPlanet;
     for (const r of this.raiders) {
       const pos = r.mesh.position;
       let targetPos, standoff, targetKind;
@@ -417,7 +417,7 @@ export class Combat {
           sp.position.copy(from);
           this.projectiles.push({ sprite: sp, owner: 'enemy', kind: 'bolt', vel: dir.clone().multiplyScalar(340).add(r.vel), life: 3.2, damage: r.damage });
         }
-        if (pos.distanceTo(camera.position) < 1000) game.audio.sfx('enemyfire', 0.7);
+        game.audio.sfxAt('enemyfire', pos, 0.9);
       }
     }
 
@@ -440,7 +440,7 @@ export class Combat {
       if (ts.cd <= 0 && stats.eff > 0.05) {
         ts.cd = def.rate / (0.4 + 0.6 * stats.eff) * (b.level >= 3 ? 0.75 : 1);
         this.fx.zap(muzzle, target.mesh.position.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(2)), new THREE.Color(1.0, 0.6, 0.2), 0.9, 0.18);
-        if (target.mesh.position.distanceTo(camera.position) < 1200) game.audio.sfx('turret', 0.6);
+        game.audio.sfxAt('turret', muzzle, 0.8);
         this.damageRaider(target, def.damage * b.level * stats.eff, game);
       }
     }
@@ -464,7 +464,7 @@ export class Combat {
         for (const r of this.raiders) {
           if (r.mesh.position.distanceTo(pos) < r.radius + 4) {
             this.fx.explosion(pos.clone(), 0.9, new THREE.Color(3, 1.2, 0.6));
-            game.audio.sfx('explosion', 0.7);
+            game.audio.sfxAt('explosion', pos, 0.9);
             this.damageRaider(r, p.damage, game);
             hit = true; break;
           }

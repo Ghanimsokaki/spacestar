@@ -196,6 +196,11 @@ export class WarpFx {
     this.phase = 0;
   }
   set(intensity, dir) { this.intensity = intensity; if (dir) this.dir.copy(dir).normalize(); }
+  setTint(r, g, b) {
+    const c = this.lines.geometry.attributes.color;
+    for (let i = 0; i < this.N; i++) c.setXYZ(i * 2 + 1, r, g, b);
+    c.needsUpdate = true;
+  }
   update(dt) {
     const k = this.intensity;
     this.lines.visible = k > 0.01;

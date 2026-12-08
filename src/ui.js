@@ -68,7 +68,7 @@ export class UI {
       raid.className = 'val ' + (s < 30 ? 'warn' : '');
     }
     const loc = LOCATIONS.find((l) => l.id === game.currentLocation()) || LOCATIONS[0];
-    $('location-label').textContent = game.player.warping ? 'In warp' : loc.name;
+    $('location-label').textContent = game.onPlanet ? `Kepler-442 b · Surface · ${Math.round(game.player.pos.y)} m` : game.entering ? 'Atmospheric entry' : game.player.warping ? 'In warp' : loc.name;
 
     // highlight the open screen in the nav
     const openName = game.hangar.isOpen ? 'hangar' : game.menus.isOpen ? game.menus.current : null;
@@ -90,6 +90,7 @@ export class UI {
   renderBase(game, force = false) {
     const { state, station } = game;
     const i = station.selected;
+    $('basepanel').dataset.idle = i < 0 ? '1' : '0';
     const st = game.stationStats;
     const slot = i >= 0 ? state.slots[i] : null;
     const title = $('slot-title');
@@ -193,6 +194,7 @@ export class UI {
     let html = 'No target';
     const t = player.beamTarget;
     if (t && t.hp !== undefined) html = `<b style="color:#ff8a8a">${t.name}</b><br>Hull ${Math.max(0, Math.round((t.hp / t.maxHp) * 100))}% · ${Math.round(t.mesh.position.distanceTo(player.pos))} m`;
+    else if (t && t.kind === 'crystal') html = `<b style="color:#7fe8ff">Crystal deposit</b> · ${Math.floor(t.ore)} / ${t.maxOre}<br>${Math.round(t.pos.distanceTo(player.pos))} m`;
     else if (t && t.ore !== undefined) html = `<b style="color:${t.kind === 'ice' ? '#7fe8ff' : '#ffcf8a'}">${t.kind === 'ice' ? 'Ice asteroid (crystals)' : 'Asteroid'}</b> · ${Math.floor(t.ore)} / ${t.maxOre}<br>${Math.round(t.mesh.position.distanceTo(player.pos))} m`;
     else if (game.combat.raiders.length) {
       let nd = Infinity;
@@ -262,6 +264,13 @@ export class UI {
       if (shape === 'sq') g.fillRect(C + x - size, C + y - h - size, size * 2, size * 2);
       else { g.beginPath(); g.arc(C + x, C + y - h, size, 0, Math.PI * 2); g.fill(); }
     };
+    if (game.onPlanet) {
+      for (const p of game.surface.pads) plot(p.pos, '#6fe3a2', 4, 'sq');
+      for (const c of game.surface.crystals) if (!c.depleted) plot(c.pos, 'rgba(127,232,255,0.9)', 2);
+      for (const c of game.surface.chests) if (c.mesh.visible) plot(c.mesh.position, c.rarity.color, 2.5, 'sq');
+      g.fillStyle = '#bfe3ff'; g.beginPath(); g.moveTo(C, C - 6); g.lineTo(C + 4, C + 4); g.lineTo(C - 4, C + 4); g.closePath(); g.fill();
+      return;
+    }
     for (const a of game.combat.asteroids) if (a.mesh.visible) plot(a.mesh.position, a.kind === 'ice' ? 'rgba(127,232,255,0.6)' : 'rgba(190,170,140,0.6)', 1.3);
     plot(new THREE.Vector3(0, 0, 0), '#6fe3a2', 4.5, 'sq');
     for (const c of game.sectors.chests) if (c.mesh.visible) plot(c.mesh.getWorldPosition(new THREE.Vector3()), c.rarity.color, 2.5, 'sq');

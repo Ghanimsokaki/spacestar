@@ -357,3 +357,116 @@ b.warn { color: var(--accent-2); }
   #topbar .sep, .meter { display: none; }
 }
 #fps { position: fixed; right: 12px; top: 10px; z-index: 60; font: 700 12px var(--font); letter-spacing: 0.08em; color: var(--ok); background: rgba(0, 0, 0, 0.55); padding: 3px 8px; pointer-events: none; }
+#entry-flash { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; background: radial-gradient(circle at 50% 55%, #fff6e6 0%, #ffc890 45%, #ff7a3a 100%); }
+
+/* ==========================================================================
+   Phones and small screens (landscape phones are ~740x340)
+   ========================================================================== */
+#scene { touch-action: none; }
+#rotate { display: none; }
+@media (max-height: 560px), (max-width: 760px) {
+  html, body { font-size: 13px; }
+  .screen { align-items: flex-start; overflow-y: auto; padding: 10px 0; }
+  /* title / login */
+  #title .title-wrap { grid-template-columns: 1fr 320px; gap: 16px; align-items: start; }
+  .brand h1 { font-size: 34px; margin: 4px 0; }
+  .tagline { font-size: 14px; }
+  .feature-list { display: grid; margin-top: 10px; gap: 4px; }
+  .feature-list li { font-size: 12.5px; }
+  .login { padding: 12px; }
+  .field { margin-bottom: 6px; }
+  .login .btn-col { flex-direction: row; flex-wrap: wrap; }
+  .login .btn-col .btn { flex: 1 1 30%; padding: 8px 6px; font-size: 11px; }
+
+  /* top bar */
+  #topbar { top: 4px; padding: 2px 16px; gap: 0; flex-wrap: nowrap; }
+  #topbar .chip { padding: 2px 5px; font-size: 12px; }
+  #topbar .chip b { font-size: 12.5px; min-width: 0; }
+  #topbar .chip i { width: 14px; height: 14px; }
+  #topbar .chip.raid span, #topbar .meter, #topbar .sep, #topbar .chip[title="Crew needed / berths"], #topbar .chip[title="Net power"] { display: none; }
+  #location-label { top: 34px; font-size: 9px; letter-spacing: 0.2em; }
+  #toasts { top: 46px; width: min(360px, 60vw); gap: 4px; }
+  .toast { font-size: 12px; padding: 5px 10px; }
+  .toast:nth-child(n+3) { display: none; }
+  #quest-tracker { display: none; }
+
+  /* icon-only navigation */
+  #nav { left: 6px; top: 44px; bottom: auto; transform: none; gap: 4px; }
+  .nav-btn { width: 40px; height: 36px; padding: 6px; }
+  .nav-btn span, .nav-btn kbd { display: none; }
+  .nav-btn i { width: 20px; height: 20px; }
+  .badge { font-size: 9px; padding: 0 4px; left: auto; right: -3px; top: -3px; }
+
+  /* starbase: the build panel only appears once you tap a berth */
+  #basepanel { top: 44px; right: 6px; width: 250px; max-height: calc(100vh - 110px); }
+  #basepanel[data-idle="1"] { display: none; }
+  #modebar { bottom: 8px; }
+  .btn.big { padding: 9px 16px; font-size: 13px; }
+
+  /* flight */
+  #flight-left { display: block; left: 54px; top: 44px; bottom: auto; width: 150px; padding: 6px 10px; }
+  #toggles { top: calc(44px + 128px) !important; }
+  #flight-left .ship-title, #flight-left .kv:nth-of-type(n+3), #flight-left .mini:nth-of-type(3) { display: none; }
+  .gauge { height: 48px; margin: 0; }
+  .gauge svg { height: 46px; }
+  .g-val b { font-size: 18px; }
+  .mini { margin: 3px 0; font-size: 10px; }
+  #flight-right { top: 44px; bottom: auto; right: 6px; width: 122px; padding: 6px; }
+  #radar { width: 110px; height: 110px; }
+  #target-info { font-size: 11px; min-height: 0; margin-top: 4px; }
+  #actions { left: auto; right: 6px; bottom: 6px; transform: none; display: grid; grid-template-columns: repeat(4, 50px); gap: 5px; }
+  .act { width: 50px; height: 46px; }
+  .act i { width: 20px; height: 20px; }
+  .act kbd { display: none; }
+  #toggles { left: 54px; bottom: auto; top: calc(44px + 120px); flex-direction: column; }
+  #action-prompt { bottom: auto; top: 52px; font-size: 12px; white-space: normal; max-width: 46vw; text-align: center; }
+  #warp-status { font-size: 12px; top: 24%; }
+  .marker { font-size: 10px; }
+  #crosshair { width: 34px; height: 34px; margin: -17px 0 0 -17px; }
+
+  /* menus go full screen */
+  .menu-panel { width: 100vw; height: 100vh; --cut: 0px; }
+  .menu-body { padding: 10px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .card h4 { font-size: 15px; }
+  .filters input { min-width: 140px; }
+  .map { grid-template-columns: 1fr 1fr; }
+  .help-grid { grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  /* hangar: fleet strip on top, editor on the right */
+  .hg-left { left: 54px; right: 6px; top: 44px; bottom: auto; width: auto; height: 62px; display: flex; flex-direction: row; }
+  .hg-left .panel-title { display: none; }
+  .hg-fleet { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 5px; }
+  .hg-ship { min-width: 150px; padding: 5px 9px 5px 12px; }
+  .hg-ship small { font-size: 10px; }
+  .hg-right { right: 6px; top: 112px; bottom: 52px; width: min(330px, 46vw); left: auto; height: auto; }
+  .hg-head { padding: 8px 12px 6px; }
+  .hg-head h2 { font-size: 16px; }
+  .hg-tabs button { padding: 5px 2px; font-size: 9px; }
+  .hg-body { padding: 8px 12px; }
+  #hg-banner { display: none; }
+  .hg-bottom { bottom: 6px; left: 54px; transform: none; }
+  .hg-actions .btn { padding: 7px 10px; font-size: 11px; }
+}
+/* touch devices: joystick in, mouse steering out */
+body.touch #tog-ms { display: none; }
+@media (max-height: 560px), (max-width: 760px) {
+  body.touch #stick { left: auto; right: 232px; bottom: 10px; width: 112px; height: 112px; }
+  body.touch #stick-knob { width: 46px; height: 46px; margin: -23px; }
+}
+/* portrait phones: suggest rotating while playing */
+@media (orientation: portrait) and (max-width: 760px) {
+  body.playing.touch:not(.rotate-ok) #rotate {
+    display: flex; position: fixed; inset: 0; z-index: 80; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    background: rgba(3, 6, 12, 0.92); text-align: center; padding: 24px;
+  }
+  #rotate .phone { width: 46px; height: 80px; border: 3px solid var(--accent); border-radius: 8px; animation: rot 2.4s ease-in-out infinite; }
+  @keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  #rotate p { font-size: 16px; color: var(--text); max-width: 300px; }
+  #title .title-wrap { grid-template-columns: 1fr; }
+  .brand .feature-list { display: none; }
+  #actions { grid-template-columns: repeat(4, 46px); }
+  .act { width: 46px; height: 44px; }
+  body.touch #stick { right: auto; left: 54px; bottom: 112px; }
+  #flight-left { display: none; }
+}

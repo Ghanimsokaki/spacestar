@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildShipModel, disposeModel } from './shipmodels.js';
 import { Beam } from './fx.js';
 import { shipById } from './data.js';
+import { GRAVITY } from './surface.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -80,6 +81,7 @@ export class Player {
 
   launch() {
     this.parkAtDock();
+    this.landed = false;
     this.docked = false;
     this.vel.set(0, 0, -30);
     this.mesh.visible = true;
@@ -189,8 +191,22 @@ export class Player {
       return;
     }
 
-    // ---- rotation: keyboard (and optional mouse) rate control ----
     const k = input.keys;
+    if (this.landed) {
+      const wantsOff = k.w || k.r || k.s || input.throttleBtn || input.brakeBtn || (input.stick.active && Math.abs(input.stick.y) > 0.4);
+      if (!wantsOff) {
+        this.vel.set(0, 0, 0); this.angVel.set(0, 0, 0);
+        this.updateFlames(dt, 0.05, false);
+        game.audio.setEngine(0.03);
+        this.updateBeam(dt, input, stats, game);
+        return;
+      }
+      this.landed = false;
+      this.vel.y = 8;
+      game.ui.toast('Lift-off.', '');
+    }
+
+    // ---- rotation: keyboard (and optional mouse) rate control ----
     const maxRate = stats.turn;
     let pitch = (k.up ? 1 : 0) - (k.down ? 1 : 0);
     let yaw = (k.a || k.left ? 1 : 0) - (k.d || k.right ? 1 : 0);
@@ -240,6 +256,13 @@ export class Player {
     }
     acc.applyQuaternion(this.mesh.quaternion);
     this.vel.addScaledVector(acc, dt);
+    if (this.onPlanet) {
+      // gravity: with flight assist the thrusters hover the ship (heavy ships still sink if they can't out-thrust it)
+      const g = this.flightAssist ? Math.max(0, GRAVITY - thrust * 0.9) : GRAVITY;
+      this.vel.y -= g * dt;
+      // air drag
+      this.vel.multiplyScalar(Math.exp(-dt * 0.12));
+    }
     this.mesh.position.addScaledVector(this.vel, dt);
 
     const engineLevel = Math.max(0.08, Math.min(1.4, (-inZ) * 0.8 * boost + Math.abs(inX) * 0.2 + Math.abs(inY) * 0.2));
@@ -251,7 +274,8 @@ export class Player {
     this.collide(game);
     this.updateBeam(dt, input, stats, game);
     if (input.torp && this.torpCd <= 0) {
-      if (this.torps > 0) {
+      if (this.onPlanet) { game.ui.toast('Torpedoes are locked in atmosphere.', 'warn'); this.torpCd = 1; }
+      else if (this.torps > 0) {
         this.torpCd = 0.5;
         this.torps--;
         game.combat.fireTorpedo(this, stats);
@@ -282,6 +306,7 @@ export class Player {
       const vn = this.vel.dot(n);
       if (vn < 0) { impactSpeed = Math.max(impactSpeed, -vn); this.vel.addScaledVector(n, -vn * 1.3); this.vel.multiplyScalar(0.85); }
     };
+    if (this.onPlanet) { this.groundContact(game); return; }
     if (pos.lengthSq() < 800 * 800) {
       const push = game.station.collide(pos, Math.min(R, 30));
       if (push) handle(push);
@@ -302,6 +327,31 @@ export class Player {
     }
   }
 
+  // ground collision on the planet surface: hard landings hurt, gentle ones touch down
+  groundContact(game) {
+    const pos = this.pos;
+    const clearance = Math.max(1.5, this.stats.radius * 0.28);
+    const ground = game.surface.groundAt(pos.x, pos.z);
+    if (pos.y - clearance >= ground) return;
+    const impact = Math.max(0, -this.vel.y);
+    pos.y = ground + clearance;
+    if (impact > 14) {
+      this.damage((impact - 14) * 2.2 * (1 + this.length / 120), game);
+      game.fx.spark(pos.clone(), new THREE.Color(3, 2, 1));
+      game.audio.sfx('hit');
+    }
+    if (this.vel.y < 0) this.vel.y = 0;
+    this.vel.x *= 0.9; this.vel.z *= 0.9;
+    if (this.vel.length() < 6 && !this.landed && this.alive) {
+      this.landed = true;
+      this.vel.set(0, 0, 0);
+      // settle level on the ground, keeping the heading
+      const fwd = this.forward(new THREE.Vector3()); fwd.y = 0;
+      if (fwd.lengthSq() > 1e-4) { fwd.normalize(); this.mesh.lookAt(_v.copy(pos).sub(fwd)); }
+      game.onTouchdown();
+    }
+  }
+
   updateBeam(dt, input, stats, game) {
     const wantFire = input.fire && !this.overheated;
     if (wantFire) {
@@ -318,7 +368,7 @@ export class Player {
     // aim: all emitters converge on the point straight ahead of the ship
     const fwd = this.forward(new THREE.Vector3());
     const nose = this.nosePoint(new THREE.Vector3());
-    const hit = game.combat.raycast(nose, fwd, stats.beamRange);
+    const hit = this.onPlanet ? game.surface.raycast(nose, fwd, stats.beamRange) : game.combat.raycast(nose, fwd, stats.beamRange);
     const end = hit ? hit.point : nose.clone().addScaledVector(fwd, stats.beamRange);
     const pts = this.model.userData.gunPoints;
     const active = this.beams.filter((b) => b.active);
@@ -332,6 +382,20 @@ export class Player {
     if (hit) {
       if (hit.kind === 'raider') {
         game.combat.damageRaider(hit.obj, stats.beamDps * dt, game);
+      } else if (hit.kind === 'crystal') {
+        const c = hit.obj;
+        const space = stats.cargo - this.cargo - this.cargoCrystals;
+        const amt = Math.min(stats.mining * dt * 0.6, c.ore, space);
+        if (amt > 0) {
+          c.ore -= amt;
+          this.cargoCrystals += amt;
+          game.emit('crystals', amt);
+          game.state.stats.crystalsMined += amt;
+          if (c.ore <= 0.01) {
+            c.depleted = true; c.respawn = 240; c.mesh.visible = false;
+            game.fx.explosion(c.pos.clone(), 1.2, new THREE.Color(0.8, 2.2, 3));
+          }
+        }
       } else if (hit.kind === 'asteroid') {
         const a = hit.obj;
         const used = this.cargo + this.cargoCrystals;
@@ -358,7 +422,7 @@ export class Player {
       }
       if (this.sparkT <= 0) {
         this.sparkT = 0.12;
-        game.fx.spark(hit.point, hit.kind === 'asteroid' ? (hit.obj.kind === 'ice' ? new THREE.Color(1, 2.2, 3) : new THREE.Color(3, 1.5, 0.5)) : new THREE.Color(3, 2, 1));
+        game.fx.spark(hit.point, hit.kind === 'crystal' ? new THREE.Color(0.8, 2.2, 3) : hit.kind === 'asteroid' ? (hit.obj.kind === 'ice' ? new THREE.Color(1, 2.2, 3) : new THREE.Color(3, 1.5, 0.5)) : new THREE.Color(3, 2, 1));
       }
     }
   }
