@@ -27,17 +27,20 @@
       </div>
       <form id="login-form" class="card login" autocomplete="on" onsubmit="return false">
         <div class="card-title">Commander login</div>
-        <label class="field"><span>Commander name</span><input id="login-name" maxlength="20" autocomplete="username" /></label>
+        <label class="field" id="f-email" hidden><span>Email (cloud account)</span><input id="login-email" type="email" autocomplete="email" /></label>
+        <label class="field"><span>Commander name</span><input id="login-name" maxlength="24" autocomplete="username" /></label>
         <label class="field"><span>Password</span><input id="login-pass" type="password" autocomplete="current-password" /></label>
         <div class="btn-col">
           <button id="btn-login" class="btn primary" type="submit">Log in</button>
           <button id="btn-register" class="btn" type="button">Create account</button>
           <button id="btn-guest" class="btn ghost" type="button">Play as guest</button>
         </div>
-        <div id="login-error" class="login-error"></div>
+        <div id="login-error" class="login-error" role="alert"></div>
+        <div id="login-info" class="login-info" role="status"></div>
+        <button id="btn-forgot" class="linkish" type="button" hidden>Forgot password?</button>
         <div id="account-list" class="account-list"></div>
         <div class="row-between small-note">
-          <span>Saved on this device</span>
+          <span id="storage-note">Saved on this device</span>
           <label>Graphics <select id="quality-select"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         </div>
         <div id="loading" class="small-note">Initialising sensors…</div>

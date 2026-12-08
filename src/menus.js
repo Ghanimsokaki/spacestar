@@ -2,6 +2,7 @@ import { SHIPS, PARTS, PART_SLOTS, RARITIES, rarityOf, rarityIndex, SIZE_NAMES, 
 import { shipStats, canAfford, fmtCost, activeShip, outpostRate } from './state.js';
 import { setHTML, fmt } from './ui.js';
 import { icon } from './icons.js';
+import * as cloud from './cloud.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -211,7 +212,18 @@ export class Menus {
   }
 
   // ------------------------------------------------------------ QUESTS
+  loadLeaderboard() {
+    if (!cloud.cloudEnabled || this._lbLoading) return;
+    this._lbLoading = true;
+    cloud.leaderboard(20).then((rows) => {
+      const me = this.game.account?.display;
+      this.lbHtml = rows.length ? `<table class="lb"><tr><th>#</th><th>Commander</th><th>Kills</th><th>Waves</th><th>Ships</th></tr>${rows.map((r, i) => `<tr class="${r.commander === me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.commander)}</td><td>${r.kills}</td><td>${r.waves}</td><td>${r.ships}</td></tr>`).join('')}</table>` : '<p class="note">No scores yet. Cloud players appear here after their first sync.</p>';
+    }).catch(() => { this.lbHtml = '<p class="note">Leaderboard unavailable right now.</p>'; })
+      .finally(() => { this._lbLoading = false; this._lbAt = Date.now(); if (this.current === 'quests') this.render(); });
+  }
+
   render_quests() {
+    if (cloud.cloudEnabled && (!this._lbAt || Date.now() - this._lbAt > 60000)) this.loadLeaderboard();
     const g = this.game;
     const story = g.storyQuest();
     const rewardTxt = (r) => [r.credits && `${fmt(r.credits)} cr`, r.crystals && `${r.crystals} ◆`, r.chest && `${rarityOf(r.chest).name} chest`].filter(Boolean).join(' + ');
@@ -230,6 +242,7 @@ export class Menus {
       <div class="section-h">Contracts (repeatable)</div>
       ${g.state.contracts.map((c) => qCard(c, c.progress || 0, `data-claimcontract="${c.id}"`)).join('')}
       <div class="btn-row"><button class="btn small ghost" data-rerollcontracts="1" ${g.state.credits >= 200 ? '' : 'disabled'}>New contracts (200 cr)</button></div>
+      ${cloud.cloudEnabled ? `<div class="section-h">Leaderboard — raiders destroyed</div><div id="leaderboard">${this.lbHtml || '<p class="note">Loading…</p>'}</div>` : ''}
     `);
   }
 
@@ -340,8 +353,10 @@ export class Menus {
     const g = this.game;
     setHTML($('menu-body'), `
       <div class="section-h">Account</div>
-      <p>Signed in as <b>${esc(g.account?.display || 'Guest')}</b>. Progress is saved automatically to this browser's IndexedDB.</p>
-      <div class="btn-row"><button class="btn small" data-logout="1">Log out</button><button class="btn small" data-savenow="1">Save now</button></div>
+      <p>Signed in as <b>${esc(g.account?.display || 'Guest')}</b>${g.account?.email ? ` (${esc(g.account.email)})` : ''}.</p>
+      <div class="stat-row"><span>Saved on this device (IndexedDB)</span><span style="color:#5ee6a0">Yes, every 15 s</span></div>
+      <div class="stat-row"><span>Cloud save (Supabase)</span><span>${g.account?.cloud ? `<span style="color:#5ee6a0">On</span> · ${esc(g.cloudStatus || 'waiting')}` : cloud.cloudEnabled ? 'Off — log in with an email to turn it on' : 'Not set up on this server'}</span></div>
+      <div class="btn-row"><button class="btn small" data-logout="1">Log out</button><button class="btn small" data-savenow="1">${g.account?.cloud ? 'Sync now' : 'Save now'}</button></div>
       <div class="section-h">Sound</div>
       <div class="opt"><div class="opt-label">Music <b data-vollbl="music">${Math.round(g.audio.getVolumes().music * 100)}%</b></div><input type="range" min="0" max="1" step="0.05" data-vol="music" value="${g.audio.getVolumes().music}"></div>
       <div class="opt"><div class="opt-label">Sound effects <b data-vollbl="sfx">${Math.round(g.audio.getVolumes().sfx * 100)}%</b></div><input type="range" min="0" max="1" step="0.05" data-vol="sfx" value="${g.audio.getVolumes().sfx}"></div>
@@ -393,7 +408,7 @@ export class Menus {
     else if (d.invert !== undefined) g.controlSettings.set({ invert: d.invert === '1' });
     else if (d.fullscreen) g.goFullscreen();
     else if (d.fa) g.player.flightAssist = !g.player.flightAssist;
-    else if (d.savenow) { g.save(); g.ui.toast('Saved.', 'good'); }
+    else if (d.savenow) { g.save(true).then(() => { g.ui.toast(g.account?.cloud ? `Saved. Cloud: ${g.cloudStatus || 'synced'}.` : 'Saved on this device.', 'good'); this.render(); }); }
     else if (d.help) { this.close(); g.toggleHelp(); return; }
     else if (d.reset) { if (confirm('Erase this commander\'s progress and start over?')) { this.close(); g.resetProgress(); return; } }
     this.render();

@@ -504,3 +504,10 @@ body.touch #toggles { display: none; }
   #stick-zone #stick { left: 90px; }
   .stick-hint { left: 90px; }
 }
+.login-info { color: var(--ok); font-size: 13px; min-height: 0; }
+.linkish { background: none; border: none; color: var(--accent); font: 600 13px var(--font); cursor: pointer; padding: 2px 0; text-align: left; }
+.linkish:hover { text-decoration: underline; }
+.lb { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lb th, .lb td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.lb th { font: 700 11px var(--font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.lb tr.me td { color: var(--accent); }

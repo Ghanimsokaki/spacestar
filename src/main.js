@@ -22,6 +22,7 @@ import { setupControls } from './controls.js';
 import { applyPaint } from './shipmodels.js';
 import * as audio from './audio.js';
 import * as db from './db.js';
+import * as cloud from './cloud.js';
 import {
   newState, migrate, stationStats, shipStats, activeShip, MODULES, MAX_LEVEL, moduleCost, canAfford, pay,
   STATION_HULL_MAX, makeShip, addPart, takePart, addChest, tickOutposts, distinctShips, bigShipOwned,
@@ -546,7 +547,8 @@ const game = {
 
   // ---------------- account ----------------
   save() { save(); },
-  async logout() { await save(); await db.logout(); location.reload(); },
+  async logout() { await save(true); if (this.account?.cloud) await cloud.signOut(); await db.logout(); location.reload(); },
+  save(force) { return save(force); },
   resetProgress() {
     combat.clearRaiders(); combat.clearProjectiles();
     this.state = newState();
@@ -808,19 +810,34 @@ function loadActiveShip() {
 }
 
 let saving = false;
-async function save() {
+let lastCloudSave = 0, cloudWarned = false;
+// Every save goes to IndexedDB on this device. Cloud accounts are also uploaded to Supabase
+// (at most every 30 s, and immediately when you leave the page, log out or press Save now).
+async function save(forceCloud = false) {
   if (!game.account || game.mode === 'title') return;
   if (saving) return;
   saving = true;
   try {
     game.state.savedAt = Date.now();
-    await db.writeSave(game.account.username, JSON.parse(JSON.stringify(game.state)));
+    const snapshot = JSON.parse(JSON.stringify(game.state));
+    await db.writeSave(game.account.username, snapshot);
+    if (game.account.cloud && (forceCloud === true || Date.now() - lastCloudSave > 30000)) {
+      lastCloudSave = Date.now();
+      try {
+        await cloud.writeCloudSave(game.account, snapshot);
+        game.cloudStatus = 'Synced ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        cloudWarned = false;
+      } catch (err) {
+        game.cloudStatus = 'Not synced — will retry';
+        if (!cloudWarned) { cloudWarned = true; ui.toast('Cloud save failed. Your progress is safe on this device and will sync when the connection returns.', 'warn'); }
+      }
+    }
   } catch (err) {
     console.warn('Save failed', err);
   } finally { saving = false; }
 }
 setInterval(save, 15000);
-addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
 
 function stationLost() {
   if (game.mode === 'over') return;
@@ -1101,6 +1118,17 @@ async function enter(account) {
   game.account = account;
   let data = null;
   try { data = await db.loadSave(account.username); } catch (err) { console.warn(err); }
+  if (account.cloud) {
+    // use whichever copy is newer: the cloud save or the one cached on this device
+    try {
+      const remote = await cloud.loadCloudSave(account);
+      if (remote && (!data || (remote.savedAt || 0) > (data.savedAt || 0))) data = remote.data;
+      game.cloudStatus = 'Synced';
+    } catch (err) {
+      game.cloudStatus = 'Offline — using this device';
+      setTimeout(() => ui.toast('Could not reach the cloud. Playing from this device; it will sync later.', 'warn'), 1200);
+    }
+  }
   let fresh = false;
   if (data) game.state = migrate(data) || newState();
   else {
@@ -1118,12 +1146,26 @@ function showLoginError(err) {
   audio.sfx('error');
 }
 
-$('btn-login').addEventListener('click', async () => {
-  try { await enter(await db.login($('login-name').value, $('login-pass').value)); } catch (err) { showLoginError(err); }
-});
-$('btn-register').addEventListener('click', async () => {
-  try { await enter(await db.createAccount($('login-name').value, $('login-pass').value)); } catch (err) { showLoginError(err); }
-});
+// With an email the account lives in Supabase (cloud); without one it stays on this device.
+const useCloud = () => cloud.cloudEnabled && $('login-email').value.trim() !== '';
+let busy = false;
+const guard = (fn) => async () => { if (busy) return; busy = true; $('login-error').textContent = ''; try { await fn(); } catch (err) { showLoginError(err); } finally { busy = false; } };
+$('btn-login').addEventListener('click', guard(async () => {
+  if (useCloud()) await enter(await cloud.signIn($('login-email').value, $('login-pass').value));
+  else await enter(await db.login($('login-name').value, $('login-pass').value));
+}));
+$('btn-register').addEventListener('click', guard(async () => {
+  if (useCloud()) {
+    const r = await cloud.signUp($('login-email').value, $('login-pass').value, $('login-name').value);
+    if (r.needsConfirm) { $('login-error').textContent = ''; $('login-info').textContent = 'Account created! Check your email to confirm it, then log in here.'; return; }
+    await enter(r.account);
+  } else await enter(await db.createAccount($('login-name').value, $('login-pass').value));
+}));
+$('btn-forgot').addEventListener('click', guard(async () => {
+  if (!$('login-email').value.trim()) throw new Error('Type your email above first.');
+  await cloud.resetPassword($('login-email').value);
+  $('login-info').textContent = 'Password reset email sent.';
+}));
 $('btn-guest').addEventListener('click', async () => {
   try { await enter(await db.guest()); } catch (err) { showLoginError(err); }
 });
@@ -1131,6 +1173,13 @@ $('quality-select').addEventListener('change', (e) => game.setQuality(e.target.v
 
 // the title music starts on the first tap or click (browsers block sound before that)
 addEventListener('pointerdown', () => { audio.initAudio(); audio.setListener(camera); audio.startMusic(); }, { once: true });
+
+// cloud mode: show the email field right away
+if (cloud.cloudEnabled) {
+  $('f-email').hidden = false;
+  $('btn-forgot').hidden = false;
+  $('storage-note').textContent = 'With an email your fleet is saved to the cloud and follows you to any device. Leave email empty for a local account on this device.';
+}
 
 async function boot() {
   refreshStats();
@@ -1148,11 +1197,11 @@ async function boot() {
     const accounts = await db.listAccounts();
     $('account-list').innerHTML = accounts.map((a) => `<button type="button" data-acc="${a.display.replace(/"/g, '')}">${a.display.replace(/</g, '&lt;')}</button>`).join('');
     $('account-list').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { $('login-name').value = b.dataset.acc; $('login-pass').focus(); } });
-    const session = await db.getSession();
+    const session = (await cloud.currentAccount()) || (await db.getSession());
     if (session) {
       const btn = document.createElement('button');
       btn.className = 'btn primary'; btn.type = 'button';
-      btn.textContent = `Continue as ${session.display}`;
+      btn.textContent = `Continue as ${session.display}${session.cloud ? ' (cloud)' : ''}`;
       btn.addEventListener('click', () => enter(session).catch(showLoginError));
       $('login-form').prepend(btn);
     }
