@@ -193,7 +193,8 @@ export class Player {
 
     const k = input.keys;
     if (this.landed) {
-      const wantsOff = k.w || k.r || k.s || input.throttleBtn || input.brakeBtn || (input.stick.active && Math.abs(input.stick.y) > 0.4);
+      const pad = input.pad;
+      const wantsOff = k.w || k.r || k.s || input.throttleBtn || input.brakeBtn || (input.throttleSet > 0.05) || (pad && (pad.thrust > 0.1 || pad.lift > 0.3));
       if (!wantsOff) {
         this.vel.set(0, 0, 0); this.angVel.set(0, 0, 0);
         this.updateFlames(dt, 0.05, false);
@@ -206,20 +207,28 @@ export class Player {
       game.ui.toast('Lift-off.', '');
     }
 
-    // ---- rotation: keyboard (and optional mouse) rate control ----
-    const maxRate = stats.turn;
+    // ---- rotation: keyboard, touch stick, gamepad and optional mouse, all as rate control ----
+    const maxRate = stats.turn * (input.sens || 1);
     let pitch = (k.up ? 1 : 0) - (k.down ? 1 : 0);
     let yaw = (k.a || k.left ? 1 : 0) - (k.d || k.right ? 1 : 0);
     let roll = (k.q ? 1 : 0) - (k.e ? 1 : 0);
-    // touch joystick
-    if (input.stick.active) { yaw -= input.stick.x; pitch -= input.stick.y; }
+    // touch joystick: a gentle curve gives fine control near the centre and full rate at the edge
+    const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 1.5);
+    if (input.stick.active) { yaw -= curve(input.stick.x); pitch -= curve(input.stick.y); }
+    if (input.pad) { yaw -= curve(input.pad.x); pitch -= curve(input.pad.y); roll -= input.pad.roll; }
     if (this.mouseSteer && input.mouseInside) {
       const dz = 0.12;
       const shape = (v) => (Math.abs(v) < dz ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - dz) / (1 - dz), 1.4));
       pitch += shape(input.my);
       yaw -= shape(input.mx);
     }
-    pitch = THREE.MathUtils.clamp(pitch, -1, 1); yaw = THREE.MathUtils.clamp(yaw, -1, 1);
+    if (input.invert) pitch = -pitch;
+    pitch = THREE.MathUtils.clamp(pitch, -1, 1); yaw = THREE.MathUtils.clamp(yaw, -1, 1); roll = THREE.MathUtils.clamp(roll, -1, 1);
+    // in the atmosphere, flight assist levels the wings when you're not rolling
+    if (this.onPlanet && this.flightAssist && roll === 0) {
+      const rightY = _v.set(1, 0, 0).applyQuaternion(this.mesh.quaternion).y;
+      roll = THREE.MathUtils.clamp(-rightY * 2.2, -0.8, 0.8);
+    }
     const angAcc = maxRate * 2.6 * dt;
     const approach = (cur, tgt) => cur + THREE.MathUtils.clamp(tgt - cur, -angAcc, angAcc);
     this.angVel.x = approach(this.angVel.x, pitch * maxRate);
@@ -233,14 +242,17 @@ export class Player {
     }
 
     // ---- translation ----
-    const boost = k.shift || input.boostBtn ? 1.8 : 1;
+    const boost = k.shift || input.boostBtn || input.padBoost ? 1.8 : 1;
     const thrust = stats.thrust;
     const maxSpeed = stats.maxSpeed * boost;
     const inX = (k.x2 ? 1 : 0) - (k.x1 ? 1 : 0);
-    const inY = (k.r ? 1 : 0) - (k.f ? 1 : 0);
-    let inZ = (k.s ? 1 : 0) - (k.w ? 1 : 0);
+    let inY = (k.r ? 1 : 0) - (k.f ? 1 : 0);
+    if (input.pad) inY = THREE.MathUtils.clamp(inY + input.pad.lift, -1, 1);
+    // cruise throttle holds a setting; hold mode thrusts only while W is down
+    let inZ = input.throttleSet !== null && input.throttleSet !== undefined ? -input.throttleSet : (k.s ? 1 : 0) - (k.w ? 1 : 0);
     if (input.throttleBtn) inZ = -1;
     if (input.brakeBtn) inZ = 1;
+    if (input.pad && (input.pad.thrust > 0.05 || input.pad.brake > 0.05)) inZ = input.pad.brake - input.pad.thrust;
     this.throttle = -inZ * boost;
 
     _inv.copy(this.mesh.quaternion).invert();

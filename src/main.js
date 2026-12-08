@@ -18,6 +18,7 @@ import { UI, berthName, fmt } from './ui.js';
 import { Menus } from './menus.js';
 import { Hangar } from './hangar.js';
 import { injectIcons } from './icons.js';
+import { setupControls } from './controls.js';
 import { applyPaint } from './shipmodels.js';
 import * as audio from './audio.js';
 import * as db from './db.js';
@@ -581,7 +582,7 @@ game.controls = controls;
 const input = { mx: 0, my: 0, sx: innerWidth / 2, sy: innerHeight / 2, keys: {}, torp: false, mouseFire: false, keyFire: false, btnFire: false, boostBtn: false, throttleBtn: false, brakeBtn: false, mouseInside: false, stick: { active: false, x: 0, y: 0 } };
 const KEYMAP = {
   KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyQ: 'q', KeyE: 'e', KeyR: 'r', KeyF: 'f', ShiftLeft: 'shift', ShiftRight: 'shift',
-  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Comma: 'x1', Period: 'x2',
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Comma: 'x1', Period: 'x2', KeyX: 'cut',
 };
 const typing = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName);
 
@@ -679,29 +680,25 @@ function toggleMouseSteer() {
 
 // touch joystick
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-if (isTouch) { $('stick').hidden = false; document.body.classList.add('touch'); }
+if (isTouch) { $('stick-zone').hidden = false; document.body.classList.add('touch'); }
 $('rotate-ok').addEventListener('click', () => document.body.classList.add('rotate-ok'));
 // fullscreen + landscape lock where the browser allows it (needs a tap, so it's called from button handlers)
 game.goFullscreen = () => {
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
 };
-{
-  const stick = $('stick'), knob = $('stick-knob');
-  let id = null;
-  const move = (e) => {
-    const r = stick.getBoundingClientRect();
-    let x = (e.clientX - (r.left + r.width / 2)) / (r.width / 2), y = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
-    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    input.stick.x = x; input.stick.y = y;
-    knob.style.transform = `translate(${x * 38}px, ${y * 38}px)`;
-  };
-  stick.addEventListener('pointerdown', (e) => { id = e.pointerId; stick.setPointerCapture(id); input.stick.active = true; move(e); });
-  stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
-  const end = () => { id = null; input.stick.active = false; input.stick.x = 0; input.stick.y = 0; knob.style.transform = ''; };
-  stick.addEventListener('pointerup', end);
-  stick.addEventListener('pointercancel', end);
-}
+const controls2 = setupControls({
+  input, $, game,
+  onAction: (a) => {
+    if (a === 'torpedo') input.torp = true;
+    else if (a === 'context') { const c = game.contextAction(); if (c && game.mode === 'flight') c.run(); }
+    else if (a === 'dock') { if (game.mode === 'flight') game.dockShip(); else launch(); }
+    else if (a === 'map') menus.toggle('map');
+    else if (a === 'assist') toggleFA();
+    else if (a === 'hangar') hangar.toggle();
+  },
+});
+game.controlSettings = controls2;
 
 const raycaster = new THREE.Raycaster();
 function pickBerth(e) {
@@ -902,7 +899,8 @@ function simulate(dt) {
     save();
   }
 
-  const fire = (input.mouseFire || input.keyFire || input.btnFire) && game.mode === 'flight' && !menus.isOpen;
+  controls2.poll(dt);
+  const fire = (input.mouseFire || input.keyFire || input.btnFire || input.padFire) && game.mode === 'flight' && !menus.isOpen;
   player.update(dt, { ...input, fire }, game.shipStats, game);
   input.torp = false;
   combat.update(dt, game);

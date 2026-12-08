@@ -452,3 +452,55 @@ body.touch #tog-ms { display: none; }
   body.touch #stick { right: auto; left: 54px; bottom: 112px; }
   #flight-left { display: none; }
 }
+
+/* ==========================================================================
+   Controls v2: floating left stick, cruise throttle, touch action pad
+   ========================================================================== */
+#stick-zone { position: fixed; left: 0; top: 0; bottom: 0; width: 46vw; z-index: 3; touch-action: none; }
+#stick-zone #stick {
+  position: absolute; left: 130px; top: auto; bottom: auto; right: auto; width: 116px; height: 116px; margin: 0;
+  transform: translate(-50%, -50%); top: calc(100% - 100px); border-radius: 50%;
+  border: 2px solid rgba(120, 200, 255, 0.28); background: rgba(10, 18, 30, 0.25); opacity: 0.55; transition: opacity 0.15s;
+}
+#stick-zone #stick.active { opacity: 1; border-color: var(--line-hi); background: rgba(10, 18, 30, 0.45); }
+#stick-zone #stick-knob { width: 48px; height: 48px; margin: -24px; }
+.stick-hint { position: absolute; left: 130px; bottom: 24px; transform: translateX(-50%); font: 700 10px var(--font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); pointer-events: none; white-space: nowrap; }
+#stick-zone:has(#stick.active) .stick-hint { opacity: 0; }
+
+#throttle { position: fixed; right: 14px; bottom: 96px; z-index: 11; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.thr-track { position: relative; width: 44px; height: 190px; border: 1px solid var(--line-hi); background: rgba(9, 18, 32, 0.8); cursor: ns-resize; touch-action: none; overflow: hidden;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.thr-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 15%; background: linear-gradient(0deg, rgba(46, 134, 201, 0.9), rgba(92, 200, 255, 0.7)); }
+.thr-fill.rev { background: linear-gradient(0deg, rgba(255, 140, 60, 0.9), rgba(255, 179, 71, 0.6)); }
+.thr-zero { position: absolute; left: 0; right: 0; bottom: 15%; height: 2px; background: rgba(255, 255, 255, 0.5); }
+.thr-val { font: 700 12px var(--font); letter-spacing: 0.06em; color: var(--text); text-shadow: 0 1px 4px #000; }
+/* desktop: slider sits left of the radar */
+body:not(.touch) #throttle { right: 250px; bottom: 16px; }
+body:not(.touch) .thr-track { height: 150px; width: 34px; }
+
+/* touch action pad: big fire button, throttle slider replaces thrust/brake */
+body.touch #act-thrust, body.touch #act-brake { display: none; }
+body.touch #actions { left: auto; right: 70px; bottom: 10px; transform: none; display: grid; grid-template-columns: repeat(3, 56px); grid-auto-rows: 52px; gap: 6px; }
+body.touch #act-fire { grid-column: 1 / span 2; grid-row: 1 / span 2; width: auto; height: auto; }
+body.touch #act-fire i { width: 34px; height: 34px; }
+body.touch .act { width: 56px; height: 52px; }
+body.touch #act-fire { width: auto; height: auto; }
+body.touch #throttle { right: 8px; bottom: 10px; }
+body.touch .thr-track { height: 158px; width: 50px; }
+body.touch #toggles { display: none; }
+@media (max-height: 560px), (max-width: 760px) {
+  body.touch #actions { right: 66px; bottom: 6px; grid-template-columns: repeat(3, 50px); grid-auto-rows: 46px; gap: 5px; }
+  body.touch .act { width: 50px; height: 46px; }
+  body.touch #act-fire { width: auto; height: auto; }
+  body.touch .thr-track { height: 118px; width: 46px; }
+  body.touch #throttle { right: 6px; bottom: 6px; }
+  #stick-zone { width: 45vw; }
+  #stick-zone #stick { left: 120px; top: calc(100% - 86px); width: 104px; height: 104px; }
+  .stick-hint { left: 120px; bottom: 12px; }
+  body.touch #flight-right { top: 44px; }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  #stick-zone { width: 55vw; top: 40%; }
+  #stick-zone #stick { left: 90px; }
+  .stick-hint { left: 90px; }
+}

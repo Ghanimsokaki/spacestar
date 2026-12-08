@@ -142,7 +142,16 @@
         <button class="btn small" id="tog-fa">Flight assist <kbd>Z</kbd></button>
         <button class="btn small" id="tog-ms">Mouse steer <kbd>M</kbd></button>
       </div>
-      <div id="stick" hidden><div id="stick-knob"></div></div>
+      <!-- touch: put your thumb anywhere on the left half to steer -->
+      <div id="stick-zone" hidden aria-hidden="true">
+        <div id="stick"><div id="stick-knob"></div></div>
+        <div class="stick-hint">Drag here to steer</div>
+      </div>
+      <!-- cruise throttle -->
+      <div id="throttle" hidden>
+        <div class="thr-track" role="slider" aria-label="Throttle" tabindex="-1"><div class="thr-fill"></div><div class="thr-zero"></div></div>
+        <span class="thr-val">0%</span>
+      </div>
     </div>
 
     <!-- Hangar / Shipwright (non-modal: the ship stays visible in 3D) -->

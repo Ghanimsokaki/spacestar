@@ -351,6 +351,14 @@ export class Menus {
       <span style="color:#8193aa;margin-left:8px">${g.world.fps ? Math.round(g.world.fps) + ' FPS' : ''} · resolution scales down automatically if the game slows.</span>
       <div class="btn-row"><button class="btn small" data-fps="1">${g.fpsShown() ? 'Hide' : 'Show'} FPS counter</button></div>
       <div class="section-h">Controls</div>
+      <div class="opt"><div class="opt-label">Steering sensitivity <b data-ctllbl="sens">${Math.round(g.controlSettings.settings.sens * 100)}%</b></div><input type="range" min="0.5" max="1.6" step="0.05" data-ctl="sens" value="${g.controlSettings.settings.sens}"></div>
+      <div class="opt"><div class="opt-label">Throttle</div><div class="seg">
+        <button data-throttle="hold" class="${g.controlSettings.settings.throttleMode === 'hold' ? 'on' : ''}">Hold W to thrust</button>
+        <button data-throttle="cruise" class="${g.controlSettings.settings.throttleMode === 'cruise' ? 'on' : ''}">Cruise (W/S set speed, X stops)</button></div></div>
+      <div class="opt"><div class="opt-label">Pitch</div><div class="seg">
+        <button data-invert="0" class="${!g.controlSettings.settings.invert ? 'on' : ''}">Up = nose up</button>
+        <button data-invert="1" class="${g.controlSettings.settings.invert ? 'on' : ''}">Inverted (flight-sim)</button></div></div>
+      <p class="note">Controller: left stick steers, right stick rolls and lifts, RT/LT thrust and brake, A fire, B torpedo, X land/open, Y dock, LB/RB boost, Start warp map, Back flight assist.</p>
       <div class="btn-row"><button class="btn small" data-help="1">Show controls</button><button class="btn small" data-fullscreen="1">Fullscreen</button><button class="btn small" data-fa="1">Flight assist: ${g.player.flightAssist ? 'on' : 'off'}</button></div>
       <div class="section-h">Danger zone</div>
       <div class="btn-row"><button class="btn small danger" data-reset="1">Reset all progress</button></div>`);
@@ -381,6 +389,8 @@ export class Menus {
     else if (d.warp) { this.close(); g.warpTo(d.warp); return; }
     else if (d.logout) { g.logout(); return; }
     else if (d.fps) g.toggleFps(!g.fpsShown());
+    else if (d.throttle) g.controlSettings.set({ throttleMode: d.throttle });
+    else if (d.invert !== undefined) g.controlSettings.set({ invert: d.invert === '1' });
     else if (d.fullscreen) g.goFullscreen();
     else if (d.fa) g.player.flightAssist = !g.player.flightAssist;
     else if (d.savenow) { g.save(); g.ui.toast('Saved.', 'good'); }
@@ -402,6 +412,12 @@ export class Menus {
   }
 
   onInput(e) {
+    if (e.target.dataset.ctl) {
+      const v = +e.target.value;
+      this.game.controlSettings.set({ [e.target.dataset.ctl]: v });
+      const l = document.querySelector(`[data-ctllbl="${e.target.dataset.ctl}"]`); if (l) l.textContent = Math.round(v * 100) + '%';
+      return;
+    }
     if (e.target.dataset.vol) {
       const k = e.target.dataset.vol, v = +e.target.value;
       this.game.audio.setVolumes({ [k]: v });
