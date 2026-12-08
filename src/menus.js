@@ -345,6 +345,7 @@ export class Menus {
       <div class="section-h">Graphics</div>
       <select data-quality="1">${['low', 'medium', 'high'].map((q) => `<option value="${q}" ${g.world.quality === q ? 'selected' : ''}>${q[0].toUpperCase() + q.slice(1)}</option>`).join('')}</select>
       <span style="color:#8193aa;margin-left:8px">${g.world.fps ? Math.round(g.world.fps) + ' FPS' : ''} · resolution scales down automatically if the game slows.</span>
+      <div class="btn-row"><button class="btn small" data-fps="1">${g.fpsShown() ? 'Hide' : 'Show'} FPS counter</button></div>
       <div class="section-h">Controls</div>
       <div class="btn-row"><button class="btn small" data-help="1">Show controls</button></div>
       <div class="section-h">Danger zone</div>
@@ -375,6 +376,7 @@ export class Menus {
     else if (d.collect) g.collectOutpost(d.collect);
     else if (d.warp) { this.close(); g.warpTo(d.warp); return; }
     else if (d.logout) { g.logout(); return; }
+    else if (d.fps) g.toggleFps(!g.fpsShown());
     else if (d.savenow) { g.save(); g.ui.toast('Saved.', 'good'); }
     else if (d.help) { this.close(); g.toggleHelp(); return; }
     else if (d.reset) { if (confirm('Erase this commander\'s progress and start over?')) { this.close(); g.resetProgress(); return; } }

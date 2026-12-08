@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildStationCore, berthMarker, MODULE_BUILDERS, ARM_DIRS, BERTH_DISTS } from './models.js';
+import { buildStationCore, berthMarker, MODULE_BUILDERS, ARM_DIRS, BERTH_DISTS, optimizeModule } from './models.js';
 import { SUN_DIR } from './world.js';
 import { createShieldBubble } from './fx.js';
 
@@ -79,7 +79,7 @@ export class Station {
     b.level = slot ? slot.level : 0;
     b.marker.visible = !slot;
     if (slot) {
-      const m = MODULE_BUILDERS[slot.type]();
+      const m = optimizeModule(MODULE_BUILDERS[slot.type]());
       const s = 1 + (slot.level - 1) * 0.12;
       m.scale.setScalar(s);
       m.userData.buildT = 0;

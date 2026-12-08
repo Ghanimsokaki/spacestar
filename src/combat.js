@@ -14,6 +14,7 @@ const _q = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 const SHIELD_CENTER = new THREE.Vector3(0, 10, 0);
 const DOCK_CLEAR = new THREE.Vector3(290, -50, 290);
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const RAIDER_KINDS = {
   raider: { name: 'Vorr Raider', hp: 55, dmg: 6, speed: 115, fire: 1.1, bounty: 40, radius: 8 },
@@ -84,11 +85,15 @@ export class Combat {
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.1 });
     const iceMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.05, emissive: new THREE.Color(0.02, 0.06, 0.09) });
     const rand = mulberry32(77);
+    this.fields = [];
     const field = (loc, kind, count, inner, outer, thick, arc = Math.PI * 2, arcStart = 0) => {
       const center = new THREE.Vector3(...LOCATIONS.find((l) => l.id === loc).pos);
+      const geos = kind === 'ice' ? iceGeos : rockGeos;
+      const f = { center, asteroids: [], meshes: [], visible: true };
       for (let i = 0; i < count; i++) {
-        const geos = kind === 'ice' ? iceGeos : rockGeos;
-        const m = new THREE.Mesh(geos[i % geos.length], kind === 'ice' ? iceMat : rockMat);
+        // a lightweight transform proxy; the asteroid is drawn by an InstancedMesh (one draw call per rock shape)
+        const m = new THREE.Object3D();
+        m.matrixAutoUpdate = false;
         const radius = 3 + Math.pow(rand(), 2.2) * (kind === 'ice' ? 34 : 30);
         m.scale.setScalar(radius);
         m.rotation.set(rand() * 6, rand() * 6, rand() * 6);
@@ -106,9 +111,22 @@ export class Combat {
         };
         a.ore = a.maxOre;
         a.place();
-        this.scene.add(m);
+        a.geo = i % geos.length;
         this.asteroids.push(a);
+        f.asteroids.push(a);
       }
+      for (let gi = 0; gi < geos.length; gi++) {
+        const list = f.asteroids.filter((a) => a.geo === gi);
+        if (!list.length) continue;
+        const im = new THREE.InstancedMesh(geos[gi], kind === 'ice' ? iceMat : rockMat, list.length);
+        im.receiveShadow = true;
+        list.forEach((a, k) => { a.im = im; a.idx = k; this.syncAsteroid(a); });
+        im.computeBoundingSphere();
+        im.boundingSphere.radius += 200;
+        this.scene.add(im);
+        f.meshes.push(im);
+      }
+      this.fields.push(f);
     };
     field('home', 'rock', 110, 500, 1500, 140, Math.PI * 1.3, Math.PI * 0.25);
     field('ice', 'ice', 70, 0, 2600, 700);
@@ -116,11 +134,18 @@ export class Combat {
     field('wrecks', 'rock', 25, 300, 1800, 500);
   }
 
+  syncAsteroid(a) {
+    if (a.depleted) a.im.setMatrixAt(a.idx, ZERO);
+    else { a.mesh.updateMatrix(); a.im.setMatrixAt(a.idx, a.mesh.matrix); }
+    a.im.instanceMatrix.needsUpdate = true;
+  }
+
   depleteAsteroid(a) {
     this.fx.explosion(a.mesh.position.clone(), Math.min(2.5, a.radius / 10), a.kind === 'ice' ? new THREE.Color(1, 2, 3) : new THREE.Color(2, 1.4, 0.9));
     a.mesh.visible = false;
     a.depleted = true;
     a.respawn = 120;
+    this.syncAsteroid(a);
   }
 
   // ---------------- Raiders ----------------
@@ -208,17 +233,52 @@ export class Combat {
   }
 
   clearProjectiles() {
-    for (const p of this.projectiles) { this.scene.remove(p.sprite); p.sprite.material.dispose(); }
     this.projectiles.length = 0;
   }
 
   // ---------------- Projectiles ----------------
+  // projectiles are plain records; all of them are drawn together by one point batch
   makeBolt(color, size) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true }));
-    s.scale.setScalar(size);
-    this.scene.add(s);
-    return s;
+    return { position: new THREE.Vector3(), color, size };
   }
+
+  initBoltBatch() {
+    const MAX = 600;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('size', new THREE.BufferAttribute(new Float32Array(MAX), 1).setUsage(THREE.DynamicDrawUsage));
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uScale: { value: 400 } },
+      vertexShader: `attribute float size; attribute vec3 color; varying vec3 vC; uniform float uScale;
+        void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(size * uScale / -mv.z, 2.0, 96.0); }`,
+      fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); a *= a; gl_FragColor = vec4(vC * a * 1.4, a); }`,
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+    });
+    this.boltBatch = new THREE.Points(geo, mat);
+    this.boltBatch.frustumCulled = false;
+    this.boltMax = MAX;
+    this.scene.add(this.boltBatch);
+  }
+
+  drawBolts(camera, renderer) {
+    if (!this.boltBatch) this.initBoltBatch();
+    const g = this.boltBatch.geometry;
+    const P = g.attributes.position, C = g.attributes.color, S = g.attributes.size;
+    const n = Math.min(this.boltMax, this.projectiles.length);
+    for (let i = 0; i < n; i++) {
+      const b = this.projectiles[i].sprite;
+      P.setXYZ(i, b.position.x, b.position.y, b.position.z);
+      C.setXYZ(i, b.color.r, b.color.g, b.color.b);
+      S.setX(i, b.size);
+    }
+    g.setDrawRange(0, n);
+    P.needsUpdate = C.needsUpdate = S.needsUpdate = true;
+    const h = renderer.domElement.height;
+    this.boltBatch.material.uniforms.uScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  }
+
 
   fireTorpedo(player, stats) {
     const fwd = player.forward(new THREE.Vector3());
@@ -262,28 +322,39 @@ export class Combat {
     const { player, station, state, camera } = game;
     const pStats = game.shipStats;
 
-    // cull far asteroids from rendering every half second
+    // whole asteroid fields are hidden when the camera is far away
     this.cullT -= dt;
     if (this.cullT <= 0) {
       this.cullT = 0.5;
-      for (const a of this.asteroids) a.mesh.visible = !a.depleted && a.mesh.position.distanceToSquared(camera.position) < 12000 * 12000;
+      for (const f of this.fields) {
+        const vis = f.center.distanceToSquared(camera.position) < 16000 * 16000;
+        if (vis !== f.visible) { f.visible = vis; f.meshes.forEach((m) => (m.visible = vis)); }
+        for (const a of f.asteroids) a.mesh.visible = vis && !a.depleted;
+      }
     }
 
-    for (const a of this.asteroids) {
-      if (a.depleted) {
-        a.respawn -= dt;
-        if (a.respawn <= 0) {
-          a.ore = a.maxOre; a.depleted = false; a.mesh.scale.setScalar(a.baseScale); a.radius = a.baseScale;
-          a.place();
-          if (a.mesh.position.distanceTo(player.pos) < a.radius + pStats.radius + 80) a.mesh.position.addScaledVector(UP, a.radius + 150);
+    for (const f of this.fields) {
+      for (const a of f.asteroids) {
+        if (a.depleted) {
+          a.respawn -= dt;
+          if (a.respawn <= 0) {
+            a.ore = a.maxOre; a.depleted = false; a.mesh.scale.setScalar(a.baseScale); a.radius = a.baseScale;
+            a.place();
+            if (a.mesh.position.distanceTo(player.pos) < a.radius + pStats.radius + 80) a.mesh.position.addScaledVector(UP, a.radius + 150);
+            a.mesh.visible = f.visible;
+            this.syncAsteroid(a);
+          }
+          continue;
         }
-        continue;
+        if (!f.visible) continue;
+        a.mesh.rotation.x += a.spin.x * dt; a.mesh.rotation.y += a.spin.y * dt;
+        const k = 0.55 + 0.45 * (a.ore / a.maxOre);
+        a.radius = a.baseScale * k;
+        a.mesh.scale.setScalar(a.radius);
+        a.mesh.updateMatrix();
+        a.im.setMatrixAt(a.idx, a.mesh.matrix);
       }
-      if (!a.mesh.visible) continue;
-      a.mesh.rotation.x += a.spin.x * dt; a.mesh.rotation.y += a.spin.y * dt;
-      const k = 0.55 + 0.45 * (a.ore / a.maxOre);
-      a.radius = a.baseScale * k;
-      a.mesh.scale.setScalar(a.radius);
+      if (f.visible) f.meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
     }
 
     const playerFlying = player.alive && !player.docked && !player.warping;
@@ -384,7 +455,7 @@ export class Combat {
           const want = _v.subVectors(p.target.mesh.position, pos).normalize().multiplyScalar(440);
           p.vel.lerp(want, Math.min(1, dt * 2.2));
         }
-        p.sprite.scale.setScalar(6 + Math.random() * 3);
+        p.sprite.size = 7 + Math.random() * 3;
       }
       const prev = _v2.copy(pos);
       pos.addScaledVector(p.vel, dt);
@@ -422,10 +493,9 @@ export class Combat {
         }
       }
       if (hit || p.life <= 0) {
-        this.scene.remove(p.sprite);
-        p.sprite.material.dispose();
         this.projectiles.splice(i, 1);
       }
     }
+    this.drawBolts(camera, game.world.renderer);
   }
 }

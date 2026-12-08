@@ -204,6 +204,9 @@ export function buildStationCore() {
     navLights.push(nav);
   }
 
+  // bake all static parts into a few meshes (one per material): far fewer draw calls
+  mergeStatic(ring);
+  mergeStatic(root, [ring, beacon, ...navLights]);
   return { root, ring, beacon, navLights };
 }
 
@@ -338,6 +341,55 @@ function sensorModule() {
   const box = mesh(new THREE.BoxGeometry(8, 6, 8), M.gold); g.add(box);
   g.userData.spinY = dishG;
   return g;
+}
+
+// Merge every static mesh under `root` (relative to root) into one mesh per material.
+// Objects in `dynamic` (and everything below them) are left alone so they can still animate.
+const _inv = new THREE.Matrix4();
+const _rel = new THREE.Matrix4();
+export function mergeStatic(root, dynamic = []) {
+  const dyn = new Set(dynamic);
+  root.updateMatrixWorld(true);
+  _inv.copy(root.matrixWorld).invert();
+  const buckets = new Map();
+  const remove = [];
+  root.traverse((o) => {
+    if (o === root || !o.isMesh || o.isInstancedMesh) return;
+    for (let p = o; p && p !== root; p = p.parent) if (dyn.has(p)) return;
+    if (!o.visible || !o.material || Array.isArray(o.material) || (o.material.visible === false)) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.clearGroups();
+    g.applyMatrix4(_rel.multiplyMatrices(_inv, o.matrixWorld));
+    const key = o.material.uuid + (o.castShadow ? 's' : '');
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, cast: o.castShadow, geos: [] });
+    buckets.get(key).geos.push(g);
+    remove.push(o);
+  });
+  if (remove.length < 2) return root;
+  for (const o of remove) o.parent.remove(o);
+  for (const { mat, cast, geos } of buckets.values()) {
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat);
+    m.castShadow = cast; m.receiveShadow = true;
+    root.add(m);
+  }
+  return root;
+}
+
+// Merge a station module, keeping its animated parts separate.
+export function optimizeModule(m) {
+  const u = m.userData;
+  if (u.tracker) mergeStatic(u.tracker);
+  if (u.pitch) mergeStatic(u.pitch);
+  if (u.head) mergeStatic(u.head, [u.pitch]);
+  if (u.spinY) mergeStatic(u.spinY);
+  const dynamic = [u.tracker, u.head, u.spinY, ...(u.pulse || []), ...(u.spin || []), ...(u.weld || [])].filter(Boolean);
+  return mergeStatic(m, dynamic);
 }
 
 export const MODULE_BUILDERS = {

@@ -343,8 +343,8 @@ function createEnvironment(renderer) {
 
 export const QUALITY = {
   low: { pixelRatio: 0.75, shadows: false, bloom: false, shadowSize: 1024 },
-  medium: { pixelRatio: 1, shadows: true, bloom: true, shadowSize: 1024 },
-  high: { pixelRatio: 1.5, shadows: true, bloom: true, shadowSize: 2048 },
+  medium: { pixelRatio: 1, shadows: true, bloom: true, bloomScale: 0.6, shadowSize: 1024 },
+  high: { pixelRatio: 1.5, shadows: true, bloom: true, bloomScale: 1, shadowSize: 2048 },
 };
 
 export function createWorld(canvas, qualityName = 'medium') {
@@ -373,6 +373,9 @@ export function createWorld(canvas, qualityName = 'medium') {
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.45, 0.9);
   composer.addPass(bloom);
+  bloom.scale = 1;
+  const bloomSetSize = bloom.setSize.bind(bloom);
+  bloom.setSize = (w, h) => bloomSetSize(Math.max(64, Math.round(w * bloom.scale)), Math.max(64, Math.round(h * bloom.scale)));
   composer.addPass(new OutputPass());
 
   const world = {
@@ -395,6 +398,7 @@ export function createWorld(canvas, qualityName = 'medium') {
     }
     sun.sunLight.shadow.needsUpdate = true;
     bloom.enabled = q.bloom;
+    bloom.scale = q.bloomScale || 1;
     resize();
   };
 

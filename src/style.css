@@ -356,3 +356,4 @@ b.warn { color: var(--accent-2); }
   .hg-right { left: 72px; right: 8px; width: auto; top: auto; height: 46vh; bottom: 88px; }
   #topbar .sep, .meter { display: none; }
 }
+#fps { position: fixed; right: 12px; top: 10px; z-index: 60; font: 700 12px var(--font); letter-spacing: 0.08em; color: var(--ok); background: rgba(0, 0, 0, 0.55); padding: 3px 8px; pointer-events: none; }

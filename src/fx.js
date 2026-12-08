@@ -46,7 +46,7 @@ export class FX {
     this.transientBeams = [];
     this.beamPool = [];
     this.lights = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 2; i++) {
       const l = new THREE.PointLight(0xffaa55, 0, 300, 1.6);
       scene.add(l); this.lights.push({ light: l, t: 0, max: 0 });
     }

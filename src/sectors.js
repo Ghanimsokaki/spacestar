@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LOCATIONS, OUTPOSTS, rarityOf } from './data.js';
-import { MODULE_BUILDERS, makeGlowTexture, materials } from './models.js';
+import { MODULE_BUILDERS, makeGlowTexture, materials, mergeStatic } from './models.js';
 import { buildShipModel } from './shipmodels.js';
 import { mulberry32 } from './noise.js';
 
@@ -52,6 +52,7 @@ function outpostModel(type) {
     g.add(m);
   });
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), M.glowGreen); beacon.position.y = 22; g.add(beacon);
+  mergeStatic(g, [ring]);
   g.userData.ring = ring;
   return g;
 }
@@ -137,7 +138,10 @@ export class Sectors {
     });
 
     // Veil Nebula
-    this.groups.veil.add(nebula(rand));
+    // the nebula stays visible from anywhere (it's part of the sky); everything else is culled by distance
+    const neb = nebula(rand);
+    neb.position.copy(this.groups.veil.position);
+    scene.add(neb);
     const nest = vorrNest();
     nest.position.set(1200, 100, -1500);
     this.groups.veil.add(nest);
@@ -190,6 +194,10 @@ export class Sectors {
   }
 
   update(dt, t, cameraPos) {
+    for (const [id, g] of Object.entries(this.groups)) {
+      // home's contents are near the starbase; other locations are hidden when you're far away
+      g.visible = id === 'home' || g.position.distanceToSquared(cameraPos) < 18000 * 18000;
+    }
     for (const c of this.chests) {
       if (c.respawn > 0) {
         c.respawn -= dt;

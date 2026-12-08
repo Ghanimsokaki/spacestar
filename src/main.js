@@ -881,7 +881,14 @@ function updateReticles() {
 // ---------------- Loop ----------------
 const timer = new THREE.Timer();
 timer.connect(document);
-let menuT = 0;
+let menuT = 0, hudT = 0, fpsT = 0;
+// optional FPS counter (Settings → Show FPS)
+const fpsEl = document.createElement('div');
+fpsEl.id = 'fps';
+fpsEl.hidden = localStorage.getItem('spacestar-fps') !== '1';
+document.body.appendChild(fpsEl);
+game.toggleFps = (on) => { fpsEl.hidden = !on; try { localStorage.setItem('spacestar-fps', on ? '1' : '0'); } catch { /* ignore */ } };
+game.fpsShown = () => !fpsEl.hidden;
 function frame(ts) {
   requestAnimationFrame(frame);
   timer.update(ts);
@@ -897,15 +904,21 @@ function frame(ts) {
   sectors.update(dt, game.time, camera.position);
   fx.update(dt);
   warpFx.update(dt);
-  const focus = player.pos.lengthSq() < 600 * 600 ? player.pos : _v.set(0, 0, 0);
-  world.update(dt, game.time, game.mode === 'flight' ? focus : station.root.position);
+  // shadows only matter near the starbase: don't re-render the shadow map when the camera is far away
+  const nearStation = camera.position.lengthSq() < 2500 * 2500;
+  const focus = !nearStation ? null : game.mode === 'flight' && player.pos.lengthSq() < 600 * 600 ? player.pos : station.root.position;
+  world.update(dt, game.time, focus);
   world.adapt(dt);
+  if (fpsEl && (fpsT -= dt) <= 0) { fpsT = 0.5; fpsEl.textContent = `${Math.round(world.fps || 0)} FPS · ${Math.round(world.pixelRatio * world.dynamicScale * 100)}% res`; }
   if (playing) {
     updateCamera(dt);
     uiT -= dt;
     menuT -= dt;
-    ui.updateTop(game);
-    if (game.mode === 'flight') { ui.updateFlight(game); updateReticles(); }
+    // the HUD text and radar refresh 10x per second; markers and reticles every frame
+    hudT -= dt;
+    const hudTick = hudT <= 0;
+    if (hudTick) { hudT = 0.1; ui.updateTop(game); }
+    if (game.mode === 'flight') { if (hudTick) ui.updateFlight(game); else ui.updateMarkers(game); updateReticles(); }
     else if (uiT <= 0) { uiT = 0.4; ui.renderBase(game); }
     if (menuT <= 0 && menus.isOpen && menus.current !== 'shop' && menus.current !== 'hangar') { menuT = 1; menus.refresh(); }
     if (menus.current === 'map' && menus.isOpen) menus.drawMap();
