@@ -1,24 +1,6 @@
 /* ==========================================================================
    Spacestar UI theme — glass panels with chamfered corners, cyan/amber accents
    ========================================================================== */
-:root {
-  --bg: rgba(9, 16, 28, 0.78);
-  --bg-solid: #0b1422;
-  --bg-hi: rgba(22, 38, 62, 0.9);
-  --line: rgba(120, 190, 255, 0.18);
-  --line-hi: rgba(120, 200, 255, 0.5);
-  --text: #e2ecf8;
-  --muted: #8397b0;
-  --accent: #5cc8ff;
-  --accent-2: #ffb347;
-  --danger: #ff5d6c;
-  --ok: #5ee6a0;
-  --crystal: #7fe8ff;
-  --cut: 10px;
-  --font: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
-  --display: 'Orbitron', 'Rajdhani', system-ui, sans-serif;
-  --mono: 'Rajdhani', ui-monospace, monospace;
-}
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--text); font: 500 15px/1.4 var(--font); user-select: none; -webkit-font-smoothing: antialiased; }
@@ -406,7 +388,7 @@ b.warn { color: var(--accent-2); }
   /* flight */
   #flight-left { display: block; left: 54px; top: 44px; bottom: auto; width: 150px; padding: 6px 10px; }
   #toggles { top: calc(44px + 128px) !important; }
-  #flight-left .ship-title, #flight-left .kv:nth-of-type(n+3), #flight-left .mini:nth-of-type(3) { display: none; }
+  #flight-left .ship-title, #flight-left .kv, #flight-left .mini:has(#f-heat) { display: none; }
   .gauge { height: 48px; margin: 0; }
   .gauge svg { height: 46px; }
   .g-val b { font-size: 18px; }

@@ -1,0 +1,24 @@
+/* Design tokens shared by the landing page and the game. See DESIGN.md. */
+:root {
+  --space: #03060c;
+  --action: #1f6fae;
+  --action-hi: #2a83c6;
+  --bg: rgba(9, 16, 28, 0.78);
+  --bg-solid: #0b1422;
+  --bg-hi: rgba(22, 38, 62, 0.9);
+  --line: rgba(120, 190, 255, 0.18);
+  --line-hi: rgba(120, 200, 255, 0.5);
+  --text: #e2ecf8;
+  --muted: #8397b0;
+  --accent: #5cc8ff;
+  --accent-2: #ffb347;
+  --danger: #ff5d6c;
+  --ok: #5ee6a0;
+  --crystal: #7fe8ff;
+  --cut: 10px;
+  --font: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Orbitron', 'Rajdhani', system-ui, sans-serif;
+  --mono: 'Rajdhani', ui-monospace, monospace;
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

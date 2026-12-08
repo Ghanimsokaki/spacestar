@@ -2,233 +2,211 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Spacestar — Orbital Command</title>
-  <meta name="description" content="Command an orbital starbase, collect and design starships from fighters to colossal explorers, warp across the system, open chests and complete quests." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spacestar — a realistic space game in your browser</title>
+  <meta name="description" content="Command a starbase, build a fleet of 23 starships from 10 m fighters to 420 m explorers, warp across the system and land on Kepler-442 b. Free, in your browser, no download." />
+  <meta property="og:title" content="Spacestar — command a starbase, build a fleet, land on alien worlds" />
+  <meta property="og:description" content="A realistic space game that runs in your browser. Free, no download." />
+  <meta property="og:image" content="/media/hero.webp" />
+  <meta name="theme-color" content="#03060c" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" as="image" href="/media/hero.webp" media="(min-width: 761px)" />
 </head>
 <body>
-  <canvas id="scene"></canvas>
-  <div class="vignette"></div>
+  <a class="skip" href="#main">Skip to content</a>
 
-  <!-- ============ Title / login ============ -->
-  <div id="title" class="screen">
-    <div class="title-wrap">
-      <div class="brand">
-        <div class="kicker">Unified Stellar Command</div>
-        <h1>SPACESTAR</h1>
-        <div class="tagline">Build your starbase. Design your fleet. Explore the stars.</div>
-        <ul class="feature-list">
-          <li><span data-icon="ship"></span>23 starships — 10 m fighters to 420 m explorers</li>
-          <li><span data-icon="design"></span>Full shipwright: hulls, nacelles, paint, names</li>
-          <li><span data-icon="warp"></span>Warp between five sectors</li>
-          <li><span data-icon="chests"></span>Chests, quests, outposts and raids</li>
+  <header class="site-head" id="top">
+    <div class="wrap head-row">
+      <a class="wordmark" href="#top" aria-label="Spacestar home">SPACESTAR</a>
+      <nav class="site-nav" id="site-nav" aria-label="Sections">
+        <a href="#starbase">Starbase</a>
+        <a href="#fleet">Fleet</a>
+        <a href="#shipwright">Shipwright</a>
+        <a href="#explore">Explore</a>
+      </nav>
+      <div class="head-actions">
+        <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="false" title="Play the soundtrack">
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="sound-label">Sound off</span>
+        </button>
+        <a class="button primary" href="/play/">Play free</a>
+        <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" aria-labelledby="hero-title" data-mood="title">
+      <picture class="hero-media">
+        <source media="(max-width: 980px) and (orientation: portrait)" srcset="/media/hero-mobile.webp" />
+        <img src="/media/hero.webp" width="1920" height="1080" alt="An explorer starship with a disc-shaped command section beside an orbital starbase, above a blue and green planet." />
+      </picture>
+      <div class="hero-shade" aria-hidden="true"></div>
+      <div class="wrap hero-copy">
+        <p class="kicker">Free · Plays in your browser · No download</p>
+        <h1 id="hero-title">Command a starbase.<br />Build a fleet.<br /><span class="accent-line">Land on alien worlds.</span></h1>
+        <p class="lead">Spacestar is a realistic space game. Grow an orbital starbase, collect 23 starships from 10&nbsp;m fighters to 420&nbsp;m explorers, warp across the system and fly down through the clouds of Kepler-442&nbsp;b.</p>
+        <div class="cta-row">
+          <a class="button primary large" href="/play/">Play now</a>
+          <a class="button secondary large" href="#fleet">See the fleet</a>
+        </div>
+        <p class="fineprint">Keyboard, mouse or touch. Your progress saves in your browser.</p>
+      </div>
+    </section>
+
+    <!-- Starbase -->
+    <section class="feature" id="starbase" aria-labelledby="starbase-title" data-mood="home">
+      <div class="wrap split">
+        <div class="split-text">
+          <p class="kicker">Your starbase</p>
+          <h2 id="starbase-title">Build it berth by berth. Then hold the line.</h2>
+          <p>Your starbase has 12 berths on four truss arms. Fill them with any of eight module types, and keep the power grid and the crew quarters in balance. If either runs short, every module slows down.</p>
+          <ul class="ticks">
+            <li><b>Solar arrays</b> that track the sun, and <b>fusion reactors</b> with radiator wings</li>
+            <li><b>Defense batteries</b> and a <b>shield bubble</b> for when Vorr raiders attack on the timer</li>
+            <li><b>Refineries</b> that turn mined ore into credits</li>
+            <li>A <b>shipyard</b> whose level decides how big a ship you can fly</li>
+          </ul>
+        </div>
+        <figure class="shot framed">
+          <img src="/media/starbase.webp" width="1600" height="900" loading="lazy" alt="The starbase under attack: Vorr raiders approach while a translucent shield bubble surrounds the station." />
+          <figcaption>A raid wave closing on the starbase's shield.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Fleet -->
+    <section class="fleet band" id="fleet" aria-labelledby="fleet-title" data-mood="veil">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="kicker">The fleet</p>
+            <h2 id="fleet-title">From 10 metres to 420.</h2>
+            <p class="section-lead">There are 23 ships in six rarities, Common to Mythic. You'll find nimble interceptors, mining barges, carriers, dreadnoughts and the explorer line, whose disc command sections ride on swept necks between warp nacelles.</p>
+          </div>
+          <div class="scroller-controls">
+            <button class="round" type="button" data-scroll="-1" aria-label="Previous ships"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <button class="round" type="button" data-scroll="1" aria-label="Next ships"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <ul class="ship-rail" id="ship-rail" tabindex="0" aria-label="Ships, scroll sideways"></ul>
+      <div class="wrap"><p class="fineprint">Every ship shown is rendered in the game. Rarity is shown by the coloured bar on each card.</p></div>
+    </section>
+
+    <!-- Shipwright -->
+    <section class="feature" id="shipwright" aria-labelledby="wright-title" data-mood="ice">
+      <div class="wrap split reverse">
+        <div class="split-text">
+          <p class="kicker">Shipwright</p>
+          <h2 id="wright-title">Design every ship yourself.</h2>
+          <p>Open the Hangar and your ship sits in 3D between the panels. Every change shows up as you make it.</p>
+          <dl class="spec">
+            <div><dt>Shape</dt><dd>Hull form, cockpit, bridge tower or disc command section, wings, engines, turrets and fins</dd></div>
+            <div><dt>Nacelles</dt><dd>None, two or four warp nacelles, raised, level or lowered, at any size</dd></div>
+            <div><dt>Paint</dt><dd>Hull, accent, trim and engine glow, in a matte, satin, gloss or polished-metal finish</dd></div>
+            <div><dt>Identity</dt><dd>Your ship's name and registry, painted on the hull</dd></div>
+            <div><dt>Loadout</dt><dd>48 parts across 8 slots: engines, beams, torpedoes, shields, armor, warp drives, mining lasers and cargo</dd></div>
+          </dl>
+        </div>
+        <figure class="shot framed wide">
+          <img src="/media/shipwright.webp" width="1800" height="1012" loading="lazy" alt="The Hangar screen: the fleet list on the left, the Odyssey explorer in the middle, and the Shipwright panel with hull, command section and nacelle options on the right." />
+          <figcaption>The Shipwright, editing the Odyssey's command section and nacelles.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Explore -->
+    <section class="explore band" id="explore" aria-labelledby="explore-title" data-mood="planet">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="kicker">Explore</p>
+            <h2 id="explore-title">Warp across the system. Then go down.</h2>
+            <p class="section-lead">Spool up the warp drive and jump between six destinations: an ice field full of crystals, a grey moon, a derelict graveyard and a nebula with a Vorr nest. Then point your nose at Kepler-442&nbsp;b, ride the fire of atmospheric entry, and land.</p>
+          </div>
+        </div>
+        <div class="mosaic">
+          <figure class="m-big">
+            <img src="/media/surface.webp" width="1600" height="900" loading="lazy" alt="An explorer ship flying low over a green valley toward mountains on the planet's surface." />
+            <figcaption><b>Kepler-442 b surface.</b> Gravity, air drag, landing pads and crystal deposits to mine.</figcaption>
+          </figure>
+          <figure class="m-a">
+            <img src="/media/entry.webp" width="1400" height="788" loading="lazy" alt="A starship surrounded by cloud and glowing plasma during atmospheric entry." />
+            <figcaption><b>Atmospheric entry.</b> Heat, buffeting and a roar.</figcaption>
+          </figure>
+          <figure class="m-b">
+            <img src="/media/mountains.webp" width="1200" height="675" loading="lazy" alt="A ship climbing past a snow-covered mountain peak." />
+            <figcaption><b>Snow line.</b> Mountains above 1,200 m.</figcaption>
+          </figure>
+          <figure class="m-c">
+            <img src="/media/ice.webp" width="1200" height="675" loading="lazy" alt="A ship in the Helix Ice Field, with the planet small in the distance." />
+            <figcaption><b>Helix Ice Field.</b> Crystals for rare parts.</figcaption>
+          </figure>
+        </div>
+        <ul class="loop">
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12l2 2 4-4M9 17h6"/></svg><div><b>15 story missions</b> and repeatable contracts</div></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M5 9V7a3 3 0 013-3h8a3 3 0 013 3v2M12 12v3"/></svg><div><b>Chests</b> drifting in space, from Common to Mythic. Some hold whole ships.</div></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 3.5L16 11H5"/><path d="M3 21h8"/></svg><div><b>Outposts</b> that keep mining, salvaging and researching while you're offline</div></li>
         </ul>
       </div>
-      <form id="login-form" class="card login" autocomplete="on" onsubmit="return false">
-        <div class="card-title">Commander login</div>
-        <label class="field"><span>Commander name</span><input id="login-name" maxlength="20" autocomplete="username" /></label>
-        <label class="field"><span>Password</span><input id="login-pass" type="password" autocomplete="current-password" /></label>
-        <div class="btn-col">
-          <button id="btn-login" class="btn primary" type="submit">Log in</button>
-          <button id="btn-register" class="btn" type="button">Create account</button>
-          <button id="btn-guest" class="btn ghost" type="button">Play as guest</button>
+    </section>
+
+    <!-- Sound -->
+    <section class="sound" aria-labelledby="sound-title" data-mood="title">
+      <div class="wrap sound-row">
+        <div>
+          <p class="kicker">Soundtrack</p>
+          <h2 id="sound-title">Music that plays itself.</h2>
+          <p>Spacestar's score is made live in your browser: slow chords, bell tones in a long reverb, and a pulse that rises when raiders attack. The mood shifts as you go, warm at the starbase, glassy in the ice field and open on the planet surface.</p>
         </div>
-        <div id="login-error" class="login-error"></div>
-        <div id="account-list" class="account-list"></div>
-        <div class="row-between small-note">
-          <span>Saved on this device</span>
-          <label>Graphics <select id="quality-select"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <button class="listen" id="listen" type="button" aria-pressed="false">
+          <span class="listen-ring" aria-hidden="true"></span>
+          <span class="listen-text">Listen</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Play anywhere -->
+    <section class="feature" id="anywhere" aria-labelledby="anywhere-title" data-mood="home">
+      <div class="wrap split">
+        <div class="split-text">
+          <p class="kicker">Play anywhere</p>
+          <h2 id="anywhere-title">Desk or phone, same ship.</h2>
+          <p>On a computer you fly with the keyboard and mouse. On a phone, turn it sideways: a thumb stick steers and a button pad sits under your other thumb. Graphics scale themselves to keep the frame rate smooth.</p>
+          <table class="controls">
+            <caption class="sr-only">Main controls</caption>
+            <tr><th scope="row">Fly</th><td><kbd>W</kbd><kbd>S</kbd> thrust · <kbd>A</kbd><kbd>D</kbd> turn · <kbd>↑</kbd><kbd>↓</kbd> pitch</td></tr>
+            <tr><th scope="row">Fight</th><td><kbd>Space</kbd> beam · <kbd>T</kbd> torpedo</td></tr>
+            <tr><th scope="row">Travel</th><td><kbd>J</kbd> warp · <kbd>G</kbd> dock · <kbd>C</kbd> land or open</td></tr>
+          </table>
         </div>
-        <div id="loading" class="small-note">Initialising sensors…</div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ============ Station lost ============ -->
-  <div id="gameover" class="screen" hidden>
-    <div class="card center-card">
-      <div class="kicker danger">Starbase overrun</div>
-      <h2>STATION LOST</h2>
-      <p id="gameover-stats"></p>
-      <button id="btn-restart" class="btn primary">Rebuild the starbase</button>
-    </div>
-  </div>
-
-  <div id="rotate" role="dialog" aria-label="Rotate your device">
-    <div class="phone"></div>
-    <p>Spacestar plays best in landscape. Rotate your phone sideways.</p>
-    <button class="btn" id="rotate-ok">Continue in portrait</button>
-  </div>
-
-  <div id="hud" hidden>
-    <!-- Top status bar -->
-    <header id="topbar">
-      <div class="chip" title="Credits"><i data-icon="credits"></i><b id="r-credits">0</b></div>
-      <div class="chip" title="Ore"><i data-icon="ore"></i><b id="r-ore">0</b></div>
-      <div class="chip crystal" title="Crystals"><i data-icon="crystal"></i><b id="r-crystals">0</b></div>
-      <div class="sep"></div>
-      <div class="chip" title="Net power"><i data-icon="power"></i><b id="r-power">0</b></div>
-      <div class="chip" title="Crew needed / berths"><i data-icon="crew"></i><b id="r-crew">0</b></div>
-      <div class="sep"></div>
-      <div class="meter" title="Starbase hull"><i data-icon="hull"></i><div class="bar"><div id="b-hull" class="fill hull"></div></div></div>
-      <div class="meter" title="Starbase shield"><i data-icon="shield"></i><div class="bar"><div id="b-shield" class="fill shield"></div></div></div>
-      <div class="sep"></div>
-      <div class="chip raid" title="Raid timer"><i data-icon="raid"></i><span id="raid-lbl">Next raid</span><b id="r-raid">--</b></div>
-    </header>
-    <div id="location-label"></div>
-
-    <nav id="nav">
-      <button class="nav-btn" data-menu="hangar"><i data-icon="hangar"></i><span>Hangar</span><kbd>H</kbd></button>
-      <button class="nav-btn" data-menu="shop"><i data-icon="shop"></i><span>Shop</span><kbd>P</kbd></button>
-      <button class="nav-btn" data-menu="quests"><i data-icon="quests"></i><span>Quests</span><kbd>K</kbd><b class="badge" id="badge-quests" hidden></b></button>
-      <button class="nav-btn" data-menu="chests"><i data-icon="chests"></i><span>Chests</span><kbd>I</kbd><b class="badge" id="badge-chests" hidden></b></button>
-      <button class="nav-btn" data-menu="outposts"><i data-icon="outposts"></i><span>Outposts</span><kbd>O</kbd><b class="badge" id="badge-outposts" hidden></b></button>
-      <button class="nav-btn" data-menu="map"><i data-icon="warp"></i><span>Warp</span><kbd>J</kbd></button>
-      <button class="nav-btn" data-menu="settings"><i data-icon="settings"></i><span>Settings</span></button>
-    </nav>
-
-    <div id="quest-tracker"></div>
-
-    <div id="modebar">
-      <button id="btn-launch" class="btn primary big"><i data-icon="launch"></i>Launch starship <kbd>L</kbd></button>
-    </div>
-
-    <aside id="basepanel" class="panel">
-      <div class="panel-title" id="slot-title">Select a berth</div>
-      <div id="slot-body" class="panel-body"></div>
-    </aside>
-
-    <!-- Flight HUD -->
-    <div id="flighthud" hidden>
-      <div id="crosshair"><i></i><i></i><i></i><i></i></div>
-      <div id="aimpoint" hidden></div>
-      <div id="markers"></div>
-
-      <div id="flight-left" class="panel">
-        <div id="f-shipname" class="ship-title">Ship</div>
-        <div class="gauge">
-          <svg viewBox="0 0 120 70"><path class="g-bg" d="M10 62 A50 50 0 0 1 110 62"/><path id="f-speed-arc" class="g-fg" d="M10 62 A50 50 0 0 1 110 62"/></svg>
-          <div class="g-val"><b id="f-speed">0</b><small>m/s</small></div>
-        </div>
-        <div class="mini"><span>Hull</span><div class="bar"><div id="f-hull" class="fill hull"></div></div></div>
-        <div class="mini"><span>Shields</span><div class="bar"><div id="f-shield" class="fill shield"></div></div></div>
-        <div class="mini"><span>Beam heat</span><div class="bar"><div id="f-heat" class="fill heat"></div></div></div>
-        <div class="kv"><span>Cargo</span><b id="f-cargo">0</b><small id="f-cargo-max">/ 60</small></div>
-        <div class="kv"><span>Torpedoes</span><b id="f-torps">0</b></div>
-        <div class="kv"><span>Flight assist</span><b id="f-fa">ON</b></div>
-        <div class="kv"><span>Mouse steer</span><b id="f-ms">OFF</b></div>
+        <figure class="phone-frame">
+          <img src="/media/phone.webp" width="1400" height="638" loading="lazy" alt="Spacestar on a phone in landscape: a compact HUD, a radar, a thumb stick and a grid of action buttons." />
+        </figure>
       </div>
+    </section>
 
-      <div id="flight-right" class="panel">
-        <canvas id="radar" width="200" height="200"></canvas>
-        <div id="target-info">No target</div>
+    <!-- Final CTA -->
+    <section class="final" aria-labelledby="final-title">
+      <div class="wrap final-inner">
+        <h2 id="final-title">Your starbase is waiting.</h2>
+        <p>Free to play, right here in your browser. Make an account to keep your fleet, or jump straight in as a guest.</p>
+        <a class="button primary large" href="/play/">Play Spacestar</a>
       </div>
+    </section>
+  </main>
 
-      <div id="action-prompt" hidden></div>
-      <div id="warp-status" hidden></div>
-
-      <div id="actions">
-        <button class="act" id="act-fire"><i data-icon="fire"></i><small>Fire</small><kbd>Space</kbd></button>
-        <button class="act" id="act-torp"><i data-icon="torpedo"></i><small>Torpedo</small><kbd>T</kbd></button>
-        <button class="act" id="act-boost"><i data-icon="boost"></i><small>Boost</small><kbd>Shift</kbd></button>
-        <button class="act" id="act-thrust"><i data-icon="thrust"></i><small>Thrust</small><kbd>W</kbd></button>
-        <button class="act" id="act-brake"><i data-icon="brake"></i><small>Brake</small><kbd>S</kbd></button>
-        <button class="act warp" id="act-warp"><i data-icon="warp"></i><small>Warp</small><kbd>J</kbd></button>
-        <button class="act ctx" id="act-context" hidden></button>
-        <button class="act" id="act-dock"><i data-icon="dock"></i><small>Dock</small><kbd>G</kbd></button>
-      </div>
-      <div id="toggles">
-        <button class="btn small" id="tog-fa">Flight assist <kbd>Z</kbd></button>
-        <button class="btn small" id="tog-ms">Mouse steer <kbd>M</kbd></button>
-      </div>
-      <div id="stick" hidden><div id="stick-knob"></div></div>
+  <footer class="site-foot">
+    <div class="wrap foot-row">
+      <span class="wordmark small">SPACESTAR</span>
+      <span>Made with Three.js. Every ship, planet and sound is generated in your browser.</span>
+      <a href="/play/">Play</a>
     </div>
+  </footer>
 
-    <!-- Hangar / Shipwright (non-modal: the ship stays visible in 3D) -->
-    <div id="hangar-ui" hidden>
-      <aside class="panel hg-left">
-        <div class="panel-title"><span>Fleet</span><span id="hg-count"></span></div>
-        <div id="hg-fleet" class="hg-fleet"></div>
-      </aside>
-      <aside class="panel hg-right">
-        <div id="hg-head" class="hg-head"></div>
-        <div class="hg-tabs" id="hg-tabs">
-          <button data-hgtab="overview"><i data-icon="stats"></i>Overview</button>
-          <button data-hgtab="paint"><i data-icon="paint"></i>Paint</button>
-          <button data-hgtab="design"><i data-icon="design"></i>Shipwright</button>
-          <button data-hgtab="loadout"><i data-icon="loadout"></i>Loadout</button>
-          <button data-hgtab="identity"><i data-icon="identity"></i>Name</button>
-        </div>
-        <div id="hg-body" class="hg-body"></div>
-      </aside>
-      <div class="hg-bottom">
-        <div id="hg-banner"></div>
-        <div class="hg-actions">
-          <button class="btn" id="hg-close"><i data-icon="close"></i>Close <kbd>H</kbd></button>
-          <button class="btn primary" id="hg-fly"><i data-icon="ship"></i>Fly this ship</button>
-          <button class="btn primary" id="hg-launch"><i data-icon="launch"></i>Launch</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="toasts"></div>
-
-    <!-- Generic menu modal -->
-    <div id="menu" class="screen dim" hidden>
-      <div class="panel menu-panel">
-        <div class="menu-head"><div class="panel-title" id="menu-title">Menu</div><button class="icon-btn" id="menu-close" data-icon="close" title="Close (Esc)"></button></div>
-        <div id="menu-body" class="menu-body"></div>
-      </div>
-    </div>
-
-    <!-- Loot reveal -->
-    <div id="loot" class="screen dim" hidden>
-      <div class="panel loot-panel">
-        <div class="panel-title" id="loot-title">Chest opened</div>
-        <div id="loot-body" class="loot-grid"></div>
-        <div class="center-row"><button id="loot-close" class="btn primary">Collect</button></div>
-      </div>
-    </div>
-
-    <div id="help" class="screen dim" hidden>
-      <div class="panel help-panel">
-        <div class="panel-title">Command manual</div>
-        <div class="panel-body help-grid">
-          <div>
-            <h3>Flight controls</h3>
-            <table class="keys">
-              <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Thrust / brake &amp; reverse</td></tr>
-              <tr><td><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>Turn left / right</td></tr>
-              <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Nose up / down</td></tr>
-              <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Roll</td></tr>
-              <tr><td><kbd>R</kbd> <kbd>F</kbd></td><td>Rise / sink</td></tr>
-              <tr><td><kbd>Shift</kbd></td><td>Boost</td></tr>
-              <tr><td><kbd>Space</kbd> / left click</td><td>Fire beam (mines asteroids)</td></tr>
-              <tr><td><kbd>T</kbd> / right click</td><td>Torpedo</td></tr>
-              <tr><td><kbd>J</kbd></td><td>Warp map</td></tr>
-              <tr><td><kbd>C</kbd></td><td>Open chest / build outpost</td></tr>
-              <tr><td><kbd>G</kbd></td><td>Dock</td></tr>
-              <tr><td><kbd>Z</kbd> <kbd>M</kbd></td><td>Flight assist / mouse steering</td></tr>
-            </table>
-          </div>
-          <div>
-            <h3>Commander's guide</h3>
-            <ul>
-              <li><b>Starbase</b> – click a glowing berth to build. A <b>Shipyard</b> unlocks bigger ships.</li>
-              <li><b>Hangar</b> – your fleet in 3D. Repaint, rename and redesign every ship in the <b>Shipwright</b>: hull, disc command section, warp nacelles, wings, engines, turrets, stripes and more.</li>
-              <li><b>Shop</b> – search ships and parts, Common to Mythic.</li>
-              <li><b>Chests</b> – float in space or drop from quests and bosses.</li>
-              <li><b>Outposts</b> – build at outpost sites; they produce while you're away.</li>
-              <li><b>Raids</b> – the Vorr attack your starbase on a timer.</li>
-            </ul>
-          </div>
-        </div>
-        <div class="center-row"><button id="btn-help-close" class="btn primary">Close</button></div>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/landing/landing.js"></script>
 </body>
 </html>

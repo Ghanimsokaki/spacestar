@@ -3,6 +3,7 @@ import '@fontsource/rajdhani/latin-600.css';
 import '@fontsource/rajdhani/latin-700.css';
 import '@fontsource/orbitron/latin-600.css';
 import '@fontsource/orbitron/latin-700.css';
+import './tokens.css';
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -574,6 +575,7 @@ game.hangar = hangar;
 let previewUid = null;
 injectIcons();
 combat.game = game;
+game.controls = controls;
 
 // ---------------- Input ----------------
 const input = { mx: 0, my: 0, sx: innerWidth / 2, sy: innerHeight / 2, keys: {}, torp: false, mouseFire: false, keyFire: false, btnFire: false, boostBtn: false, throttleBtn: false, brakeBtn: false, mouseInside: false, stick: { active: false, x: 0, y: 0 } };
